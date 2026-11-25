@@ -13,10 +13,20 @@ retype the training project's name before changing anything.
     docker compose exec backend python -m scripts.refresh_training_project
     docker compose exec backend python -m scripts.refresh_training_project --dry-run
 
-Copied records keep their status (qa_passed or indexed) and land in the
-training cabinet with no batch, the
-same way scripts.migrate_records_to_training places them, each image under a
-fresh key in the training project's bucket. Records are picked newest first
+Copied records land in the training cabinet, each image under a fresh key in
+the training project's bucket, and are batched under the document type their
+source batch was indexed with (the training project's document type of the
+same name, created as a copy if it has none), so they can be assigned:
+indexed copies go into qa_review batches of up to --qa-batch-size (default
+25) with an unassigned QA task each, ready for "Assign QA Agent"; qa_passed
+copies go into a complete batch, ready for a lot. A source record with no
+batch takes the source project's only document type, or one you choose
+(--document-type-id).
+
+Copies made before refreshes batched them can be batched in place, without
+wiping or copying again:
+
+    docker compose exec backend python -m scripts.refresh_training_project --batch-existing Records are picked newest first
 (--order oldest|random to change). A JSON report of everything deleted and
 copied is written to the current directory (inside the container unless
 --report points at a mounted path).
@@ -25,6 +35,7 @@ import argparse
 import asyncio
 import json
 import sys
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -32,8 +43,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
-from app.models.batch import Batch
+from app.models.batch import Batch, BatchStatus, BatchType
 from app.models.cabinet import Cabinet
+from app.models.document_type import DocumentType
+from app.models.task import Task, TaskStatus, TaskType
 from app.models.project import Project
 from app.models.record import Record, RecordStatus
 from app.services import s3_service
@@ -178,6 +191,177 @@ async def _copy_records(
     return copied, failures
 
 
+async def _project_doc_types(db: AsyncSession, project: Project) -> list[DocumentType]:
+    return list((await db.execute(
+        select(DocumentType).where(DocumentType.project_id == project.id).order_by(DocumentType.id)
+    )).scalars().all())
+
+
+def _copy_doc_type(source: DocumentType, training: Project) -> DocumentType:
+    """A copy of a source document type in the training project: every
+    column but the keys and timestamps (the schema dict keeps its key
+    order, so the form lays out the same)."""
+    skip = {"id", "project_id", "created_at", "updated_at"}
+    values = {c.key: getattr(source, c.key) for c in DocumentType.__table__.columns if c.key not in skip}
+    return DocumentType(project_id=training.id, **values)
+
+
+async def _training_doc_types(
+    db: AsyncSession, records: list[Record], *, source: Project, training: Project,
+    fallback: DocumentType | None, create: bool = True,
+) -> tuple[dict[int, DocumentType], list[DocumentType], list[int]]:
+    """The training-project document type for each source record: the one
+    its source batch was indexed under, matched to the training project's
+    document type of the same name, which is created as a copy when the
+    training project has none. A source record without a batch takes the
+    source project's only document type, else `fallback`.
+    With create=False nothing is added (the copies it would create are
+    returned unsaved), for the preview.
+    Returns ({source record id: doc type}, created doc types, unresolved ids)."""
+    training_by_name = {d.name: d for d in await _project_doc_types(db, training)}
+    source_types = await _project_doc_types(db, source)
+    only_source = source_types[0] if len(source_types) == 1 else None
+    batch_ids = {r.batch_id for r in records if r.batch_id is not None}
+    doc_type_by_batch = dict((await db.execute(
+        select(Batch.id, Batch.document_type_id).where(Batch.id.in_(batch_ids))
+    )).all()) if batch_ids else {}
+    source_by_id = {d.id: d for d in source_types}
+
+    mapping, created, unresolved = {}, [], []
+    for record in records:
+        src = source_by_id.get(doc_type_by_batch.get(record.batch_id)) or only_source
+        if src is None:
+            if fallback is None:
+                unresolved.append(record.id)
+            else:
+                mapping[record.id] = fallback
+            continue
+        target = training_by_name.get(src.name)
+        if target is None:
+            target = _copy_doc_type(src, training)
+            if create:
+                db.add(target)
+                await db.flush()
+            training_by_name[src.name] = target
+            created.append(target)
+        mapping[record.id] = target
+    return mapping, created, unresolved
+
+
+async def _place_in_batches(
+    db: AsyncSession, records: list[Record], doc_type_for: dict[int, DocumentType], *,
+    training: Project, cabinet: Cabinet, qa_batch_size: int,
+) -> list[dict]:
+    """Batch the copied records the way the app leaves them, so they carry
+    a document type and can be assigned:
+      indexed   → qa_review batches of up to qa_batch_size, each record
+                  qa_pending with an unassigned QA task (as when an indexer
+                  completes a batch), ready for "Assign QA Agent";
+      qa_passed → one complete batch per document type.
+    Doesn't commit. Returns a summary row per batch created."""
+    groups: dict[tuple[int, RecordStatus], list[Record]] = defaultdict(list)
+    for r in records:
+        if r.id in doc_type_for and r.status in COPYABLE_STATUSES:
+            groups[(doc_type_for[r.id].id, r.status)].append(r)
+    doc_types = {d.id: d for d in doc_type_for.values()}
+    now = datetime.now(timezone.utc)
+    stamp = now.strftime("%Y%m%d-%H%M%S")
+
+    made = []
+    for (doc_type_id, status), members in sorted(groups.items(), key=lambda g: (g[0][0], g[0][1].value)):
+        members.sort(key=lambda r: r.id)
+        chunks = (
+            [members[i:i + qa_batch_size] for i in range(0, len(members), qa_batch_size)]
+            if status == RecordStatus.indexed else [members]
+        )
+        for n, chunk in enumerate(chunks, 1):
+            batch = Batch(
+                project_id=training.id, cabinet_id=cabinet.id, document_type_id=doc_type_id,
+                name="", batch_type=BatchType.indexing,
+                status=BatchStatus.qa_review if status == RecordStatus.indexed else BatchStatus.complete,
+                completed_at=None if status == RecordStatus.indexed else now,
+            )
+            db.add(batch)
+            await db.flush()
+            label = "QA" if status == RecordStatus.indexed else "QA passed"
+            part = f" {n}/{len(chunks)}" if len(chunks) > 1 else ""
+            batch.name = f"Training {label} — {doc_types[doc_type_id].name}{part} — {batch.id} — {stamp}"
+            for r in chunk:
+                r.batch_id = batch.id
+                if status == RecordStatus.indexed:
+                    r.status = RecordStatus.qa_pending
+                    db.add(Task(record_id=r.id, batch_id=batch.id, task_type=TaskType.qa, status=TaskStatus.pending))
+            made.append({
+                "batch_id": batch.id, "name": batch.name, "document_type": doc_types[doc_type_id].name,
+                "status": batch.status.value, "record_ids": [r.id for r in chunk],
+            })
+    await db.flush()
+    return made
+
+
+async def _prompt_doc_type(db: AsyncSession, training: Project, *, why: str) -> DocumentType:
+    types = await _project_doc_types(db, training)
+    if not types:
+        sys.exit(f"ERROR: {why}, and the training project has no document type to use — create one first.")
+    if len(types) == 1:
+        print(f"{why}: using the training project's document type {types[0].name!r}.")
+        return types[0]
+    print(f"{why}. Document types in the training project:")
+    for d in types:
+        print(f"  {d.id:>5}  {d.name}")
+    by_id = {d.id: d for d in types}
+    while True:
+        answer = input("Use which document type (id): ").strip()
+        if answer.isdigit() and int(answer) in by_id:
+            return by_id[int(answer)]
+        print("  Not one of the document types above.")
+
+
+async def _batch_existing(db: AsyncSession, args) -> int:
+    """--batch-existing: batch the copies already sitting unbatched in a
+    training cabinet (copied before refreshes did this). Their source isn't
+    recorded, so one training-project document type is used for all."""
+    await wipe._print_projects(db)
+    training = await wipe._prompt_project(db, "Training project")
+    cabinet = await _prompt_cabinet(db, training)
+    records = list((await db.execute(
+        select(Record).where(
+            Record.cabinet_id == cabinet.id, Record.batch_id.is_(None), Record.status.in_(COPYABLE_STATUSES),
+        ).order_by(Record.id)
+    )).scalars().all())
+    by_status: dict[str, int] = defaultdict(int)
+    for r in records:
+        by_status[r.status.value] += 1
+    print(f"Unbatched copies in cabinet {cabinet.name!r}: {dict(by_status) or 'none'}")
+    if not records:
+        return 0
+    if args.document_type_id is not None:
+        doc_type = await db.get(DocumentType, args.document_type_id)
+        if doc_type is None or doc_type.project_id != training.id:
+            sys.exit(f"ERROR: document type {args.document_type_id} is not in {training.name!r}")
+    else:
+        doc_type = await _prompt_doc_type(db, training, why="These records don't record their source batch")
+    indexed = by_status.get(RecordStatus.indexed.value, 0)
+    qa_batches = -(-indexed // args.qa_batch_size)
+    print(f"Will put them under {doc_type.name!r}: {qa_batches} QA batch(es) of up to {args.qa_batch_size} "
+          f"for the indexed ones, one complete batch for the qa_passed ones.")
+    if args.dry_run:
+        print("\nDry run — nothing changed.")
+        return 0
+    typed = input(f"\nType the training project's name to go ahead ({training.name!r}): ")
+    if typed != training.name:
+        print("Name did not match — nothing changed.", file=sys.stderr)
+        return 2
+    made = await _place_in_batches(
+        db, records, {r.id: doc_type for r in records},
+        training=training, cabinet=cabinet, qa_batch_size=args.qa_batch_size,
+    )
+    await db.commit()
+    for b in made:
+        print(f"  {b['name']}: {len(b['record_ids'])} record(s), {b['status']}")
+    return 0
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="Show what would happen, change nothing.")
@@ -188,12 +372,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--default-count", type=int, default=1000, help="Default offered at the count prompt.")
     parser.add_argument("--order", choices=["newest", "oldest", "random"], default="newest")
     parser.add_argument("--report", type=Path, default=None, help="JSON report path (auto-named if omitted).")
-    return parser.parse_args(argv)
+    parser.add_argument("--qa-batch-size", type=int, default=25,
+                        help="Indexed copies go into QA batches of up to this many records (default 25).")
+    parser.add_argument("--document-type-id", type=int, default=None,
+                        help="Training-project document type for records whose own can't be found "
+                             "(asked for when needed).")
+    parser.add_argument("--batch-existing", action="store_true",
+                        help="Don't wipe or copy: batch the copies already unbatched in a training cabinet.")
+    args = parser.parse_args(argv)
+    if args.qa_batch_size < 1:
+        parser.error("--qa-batch-size must be at least 1")
+    return args
 
 
 async def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     async with AsyncSessionLocal() as db:
+        if args.batch_existing:
+            return await _batch_existing(db, args)
         await wipe._print_projects(db)
         training = await wipe._prompt_project(db, "Training project to clean out")
         source = await wipe._prompt_project(db, "Copy records from project", exclude=training.id)
@@ -221,6 +417,26 @@ async def main(argv: list[str] | None = None) -> int:
         if to_copy < count:
             print(f"       (asked for {count}, only {available} available)")
 
+        records = await _select_source_records(db, source, limit=to_copy, order=args.order, statuses=statuses)
+        fallback = None
+        if args.document_type_id is not None:
+            fallback = await db.get(DocumentType, args.document_type_id)
+            if fallback is None or fallback.project_id != training.id:
+                sys.exit(f"ERROR: document type {args.document_type_id} is not in {training.name!r}")
+        doc_type_for, to_create, unresolved = await _training_doc_types(
+            db, records, source=source, training=training, fallback=fallback, create=False,
+        )
+        if unresolved:
+            fallback = await _prompt_doc_type(
+                db, training, why=f"{len(unresolved)} source record(s) have no batch to take a document type from",
+            )
+        names = sorted({d.name for d in doc_type_for.values()} | ({fallback.name} if unresolved else set()))
+        indexed = sum(1 for r in records if r.status == RecordStatus.indexed)
+        if to_create:
+            print(f"New:   document type(s) {[d.name for d in to_create]} copied into the training project")
+        print(f"Batch: under document type(s) {names}; indexed copies → {-(-indexed // args.qa_batch_size)} "
+              f"QA batch(es) of up to {args.qa_batch_size}, ready to assign; qa_passed copies → a complete batch")
+
         if args.dry_run:
             print("\nDry run — nothing changed.")
             return 0
@@ -237,9 +453,27 @@ async def main(argv: list[str] | None = None) -> int:
         print(f"Deleted images: {len(scope['s3_keys']) - len(s3_failures)} of {len(scope['s3_keys'])}")
 
         records = await _select_source_records(db, source, limit=to_copy, order=args.order, statuses=statuses)
+        doc_type_for, created_types, _ = await _training_doc_types(
+            db, records, source=source, training=training, fallback=fallback,
+        )
+        await db.commit()
+        for d in created_types:
+            print(f"Created document type {d.name!r} in the training project (copied from the source).")
         print(f"\nCopying {len(records)} record(s)…")
         copied, failures = await _copy_records(db, records, target_project=training, cabinet=cabinet)
         print(f"Copied {len(copied)} of {len(records)} record(s); {len(failures)} failure(s).")
+
+        new_records = list((await db.execute(
+            select(Record).where(Record.id.in_([c["training_record_id"] for c in copied]))
+        )).scalars().all())
+        new_to_source = {c["training_record_id"]: c["source_record_id"] for c in copied}
+        batches = await _place_in_batches(
+            db, new_records, {r.id: doc_type_for[new_to_source[r.id]] for r in new_records},
+            training=training, cabinet=cabinet, qa_batch_size=args.qa_batch_size,
+        )
+        await db.commit()
+        for b in batches:
+            print(f"  {b['name']}: {len(b['record_ids'])} record(s), {b['status']}")
 
         report_path = args.report or Path(
             f"training_refresh_project{training.id}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
@@ -257,6 +491,8 @@ async def main(argv: list[str] | None = None) -> int:
             },
             "copied": copied,
             "copy_failures": failures,
+            "created_document_types": [{"id": d.id, "name": d.name} for d in created_types],
+            "batches": batches,
         }, indent=2))
         print(f"Report written to {report_path}")
         return 1 if failures or s3_failures else 0
