@@ -703,3 +703,48 @@ export interface ReworkDefects {
   note: string | null;
   fields: ReworkDefectField[];
 }
+
+/** GET /lots/{id}/customer-qc-results — one decided customer QC round, as
+ * the digitizing supervisor sees it (backend customer_qc_report). */
+export interface CustomerQcDefect {
+  field_key: string;
+  label: string;
+  is_critical: boolean;
+  error_type: ErrorType | null;
+  error_label: string | null;
+  severity: Severity | null;
+  note: string | null;
+  changed_by_customer_supervisor: boolean;
+}
+
+export interface CustomerQcResults {
+  lot_id: number;
+  lot_name: string;
+  project_id: number;
+  qc_round: number;
+  /** Every decided round, oldest first. */
+  rounds: number[];
+  passed: boolean;
+  in_remediation: boolean;
+  iso: boolean;
+  inspection_level: InspectionLevel | null;
+  lot_size: number | null;
+  sample_size: number | null;
+  sample_rate: number | null;
+  accuracy_rate: number | null;
+  acceptance_number: number | null;
+  released_at: string | null;
+  decided_at: string | null;
+  classes: ClassResults | null;
+  any_critical_defect: boolean;
+  non_critical_defect_total: number;
+  fields: Omit<FieldResultSummary, "contributing_agents">[];
+  records: {
+    record_id: number;
+    source_identifier: string | null;
+    original_filename: string | null;
+    /** null: decided before 0.9.5 on a pass/reject project, outcome not recorded. */
+    result: "passed" | "rejected" | null;
+    defects: CustomerQcDefect[];
+  }[];
+}

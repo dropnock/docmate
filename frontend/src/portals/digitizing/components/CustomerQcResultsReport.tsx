@@ -1,0 +1,237 @@
+import { useRef, useState } from "react";
+import { Alert, Button, Segmented, Space, Spin } from "antd";
+import { useQuery } from "@tanstack/react-query";
+import { customerQcResultsKey, getCustomerQcResults } from "@shared/api/lots";
+import { formatApiError } from "@shared/api/errors";
+import { INSPECTION_LEVEL } from "@shared/components/InspectionLevelTag";
+import { ERROR_TYPE_LABEL, SEVERITIES, SEVERITY } from "@shared/components/DefectClasses";
+import { ClassTable } from "@shared/components/LotInspectionReport";
+import type { CustomerQcResults, ErrorType } from "@shared/types";
+
+/** The customer's decided QC results for a lot, for the digitizing
+ * supervisor (backend customer_qc_report): the round's plan and result,
+ * defects per field, and the records sent back with the defects that
+ * count. Plain tables with inline styles, like LotInspectionReport, so
+ * "Print / Save as PDF" prints what's on screen. */
+
+const table: React.CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: 13, marginBottom: 16 };
+const th: React.CSSProperties = {
+  textAlign: "left", padding: "6px 8px", borderBottom: "2px solid #CBD5E1", background: "#F1F5F9",
+};
+const td: React.CSSProperties = { padding: "6px 8px", borderBottom: "1px solid #E2E8F0", verticalAlign: "top" };
+const h3: React.CSSProperties = { fontSize: 15, margin: "20px 0 8px" };
+const muted: React.CSSProperties = { color: "#64748B" };
+
+function fmt(dt: string | null) {
+  return dt ? new Date(dt).toLocaleString() : "—";
+}
+
+function pct(v: number | null) {
+  return v === null ? "—" : `${(v * 100).toFixed(1)}%`;
+}
+
+function ResultBadge({ report }: { report: CustomerQcResults }) {
+  const label = report.passed ? "Accepted" : report.in_remediation ? "Rejected — in remediation" : "Rejected";
+  return (
+    <span
+      style={{
+        display: "inline-block", padding: "2px 10px", borderRadius: 4, fontWeight: 600, fontSize: 13,
+        color: "#FFFFFF", background: report.passed ? "#15803D" : "#B91C1C",
+      }}
+    >
+      {label}
+    </span>
+  );
+}
+
+function Report({ report }: { report: CustomerQcResults }) {
+  const sampled = report.records.length;
+  const rejected = report.records.filter((r) => r.result === "rejected");
+  const unknown = report.records.some((r) => r.result === null);
+  const withDefects = report.fields.filter((f) => f.defective_count > 0);
+  return (
+    <>
+      <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>Customer QC Results</h2>
+      <p style={{ fontSize: 13, ...muted, margin: "0 0 16px" }}>
+        QC round {report.qc_round} · as decided by the customer's QC supervisor
+      </p>
+      <table style={table}>
+        <tbody>
+          <tr>
+            <td style={td}><strong>Lot</strong></td><td style={td}>{report.lot_name} (#{report.lot_id})</td>
+            <td style={td}><strong>Result</strong></td><td style={td}><ResultBadge report={report} /></td>
+          </tr>
+          <tr>
+            <td style={td}><strong>Records in lot</strong></td><td style={td}>{report.lot_size ?? "—"}</td>
+            <td style={td}><strong>Sample</strong></td>
+            <td style={td}>
+              {report.sample_size ?? sampled} records
+              {report.iso ? " (ISO 2859‑1)" : report.sample_rate ? ` (${Math.round(report.sample_rate * 100)}%)` : ""}
+            </td>
+          </tr>
+          <tr>
+            <td style={td}><strong>Inspection level</strong></td>
+            <td style={td}>{report.inspection_level ? INSPECTION_LEVEL[report.inspection_level].label : "—"}</td>
+            <td style={td}><strong>Accuracy</strong></td>
+            <td style={td}>
+              {pct(report.accuracy_rate)}
+              {!report.iso && <span style={muted}> (passes at 90%)</span>}
+            </td>
+          </tr>
+          <tr>
+            <td style={td}><strong>Released to customer</strong></td><td style={td}>{fmt(report.released_at)}</td>
+            <td style={td}><strong>Decided</strong></td><td style={td}>{fmt(report.decided_at)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      {report.classes ? (
+        <>
+          <h3 style={h3}>Non-conformities by class</h3>
+          <ClassTable classes={report.classes} done />
+        </>
+      ) : report.iso ? (
+        <p style={{ fontSize: 13 }}>
+          {report.any_critical_defect
+            ? "A critical-field defect was found."
+            : `${report.non_critical_defect_total} non-critical defect(s) against an acceptance number of ${report.acceptance_number ?? "—"}.`}
+        </p>
+      ) : null}
+
+      {report.iso && (
+        <>
+          <h3 style={h3}>Defects by field</h3>
+          {withDefects.length === 0 ? (
+            <p style={{ fontSize: 13, ...muted }}>No field was found defective.</p>
+          ) : (
+            <table style={table}>
+              <thead>
+                <tr>
+                  <th style={th}>Field</th>
+                  <th style={th}>Identifier</th>
+                  <th style={th}>Defective</th>
+                  <th style={th}>By class</th>
+                  <th style={th}>What was wrong</th>
+                  <th style={th}>Accepted</th>
+                </tr>
+              </thead>
+              <tbody>
+                {withDefects.map((f) => (
+                  <tr key={f.field_key}>
+                    <td style={td}>{f.title}</td>
+                    <td style={td}>{f.is_critical ? "Yes" : "—"}</td>
+                    <td style={td}>{f.defective_count}</td>
+                    <td style={td}>
+                      {SEVERITIES.filter((s) => (f.by_class?.[s] ?? 0) > 0)
+                        .map((s) => `${f.by_class![s]} ${SEVERITY[s].label.toLowerCase()}`)
+                        .join(", ") || "—"}
+                    </td>
+                    <td style={td}>
+                      {Object.entries(f.by_error_type ?? {})
+                        .map(([t, n]) => `${n} ${ERROR_TYPE_LABEL[t as ErrorType].toLowerCase()}`)
+                        .join(", ") || "—"}
+                    </td>
+                    <td style={td}>{f.accepted_count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+
+      <h3 style={h3}>Records sent back for rework</h3>
+      <p style={{ fontSize: 13, margin: "0 0 8px" }}>
+        {unknown
+          ? `${sampled} sampled records. This round was decided before DocMate recorded which records went back.`
+          : `${rejected.length} of ${sampled} sampled records were rejected and sent back; ${sampled - rejected.length} passed.`}
+      </p>
+      {rejected.length > 0 && (
+        <table style={table}>
+          <thead>
+            <tr>
+              <th style={th}>Record</th>
+              <th style={th}>Identifier / file</th>
+              <th style={th}>Defects</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rejected.map((r) => (
+              <tr key={r.record_id} style={{ breakInside: "avoid" }}>
+                <td style={td}>#{r.record_id}</td>
+                <td style={td}>{r.source_identifier ?? r.original_filename ?? "—"}</td>
+                <td style={td}>
+                  {r.defects.length === 0 ? (
+                    <span style={muted}>Rejected as a whole record</span>
+                  ) : (
+                    r.defects.map((d) => (
+                      <div key={d.field_key} style={{ marginBottom: 4 }}>
+                        <strong>{d.label}</strong>
+                        {d.error_label ? ` — ${d.error_label}` : ""}
+                        {d.severity ? ` (${SEVERITY[d.severity].label.toLowerCase()})` : ""}
+                        {d.note && <span style={muted}> “{d.note}”</span>}
+                        {d.changed_by_customer_supervisor && (
+                          <span style={muted}> · set by the customer's QC supervisor</span>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+export default function CustomerQcResultsReport({ lotId }: { lotId: number }) {
+  const printRef = useRef<HTMLDivElement>(null);
+  const [round, setRound] = useState<number | undefined>(undefined);
+  const { data: report, isLoading, error } = useQuery({
+    queryKey: customerQcResultsKey(lotId, round),
+    queryFn: () => getCustomerQcResults(lotId, round),
+  });
+
+  const handlePrint = () => {
+    if (!printRef.current || !report) return;
+    const win = window.open("", "_blank");
+    if (!win) return;
+    // innerHTML is React-rendered (already escaped); the lot name goes in
+    // via document.title rather than string-built markup.
+    win.document.write(
+      `<!doctype html><html><head><meta charset="utf-8"><title></title>` +
+        `<style>body{font-family:system-ui,sans-serif;color:#0F172A;margin:24px}@page{margin:16mm}</style>` +
+        `</head><body>${printRef.current.innerHTML}</body></html>`,
+    );
+    win.document.close();
+    win.document.title = `Customer QC results — ${report.lot_name} round ${report.qc_round}`;
+    win.focus();
+    win.print();
+  };
+
+  if (isLoading) return <Spin />;
+  if (error) return <Alert type="info" message={formatApiError(error, "Could not load the customer's QC results")} />;
+  if (!report) return null;
+
+  return (
+    <div>
+      <Space style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
+        {report.rounds.length > 1 ? (
+          <Segmented
+            value={report.qc_round}
+            onChange={(v) => setRound(Number(v))}
+            options={report.rounds.map((n) => ({ label: `Round ${n}`, value: n }))}
+          />
+        ) : (
+          <span />
+        )}
+        <Button onClick={handlePrint}>Print / Save as PDF</Button>
+      </Space>
+      <div ref={printRef}>
+        <Report report={report} />
+      </div>
+    </div>
+  );
+}

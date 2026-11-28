@@ -1183,6 +1183,7 @@ async def get_field_result_tabulation(
     *,
     lot_id: int,
     tenant_id: int,
+    qc_round: int | None = None,
 ) -> dict:
     """Supervisor-facing aggregate of every QC agent's per-field marks on
     this lot (the supervisor's overrides where they made one) — which
@@ -1194,14 +1195,27 @@ async def get_field_result_tabulation(
     from app.models.qc_field_result import QcFieldResult, QcFieldStatus
     from app.models.user import User
 
+    from app.models.lot import LotQcRound
+
     lot = await _get_lot(db, lot_id, tenant_id)
+    # An earlier round (customer_qc_report) is judged against the plan it was
+    # sampled under, which resubmit_lot archived with it.
+    round_no = qc_round or lot.qc_round
+    class_plan, acceptance_number = lot.class_plan, lot.acceptance_number
+    if round_no != lot.qc_round:
+        archived = (await db.execute(
+            select(LotQcRound).where(LotQcRound.lot_id == lot.id, LotQcRound.round_number == round_no)
+        )).scalar_one_or_none()
+        if archived is None:
+            raise HTTPException(status_code=404, detail="No such QC round")
+        class_plan, acceptance_number = archived.class_plan, archived.acceptance_number
 
     rows = (await db.execute(
         select(QcFieldResult, Task.assigned_to, DocumentType.json_schema)
         .join(Task, Task.id == QcFieldResult.task_id)
         .join(Batch, Batch.id == Task.batch_id)
         .join(DocumentType, DocumentType.id == Batch.document_type_id)
-        .where(QcFieldResult.lot_id == lot_id, QcFieldResult.qc_round == lot.qc_round)
+        .where(QcFieldResult.lot_id == lot_id, QcFieldResult.qc_round == round_no)
     )).all()
 
     agent_ids = {assigned_to for _, assigned_to, _ in rows if assigned_to is not None}
@@ -1271,15 +1285,15 @@ async def get_field_result_tabulation(
         "lot_id": lot_id,
         "any_critical_defect": any_critical_defect,
         "non_critical_defect_total": non_critical_defect_total,
-        "acceptance_number": lot.acceptance_number,
-        # Per-class plan with the current round's totals (None for lots
-        # sampled before defect classes): found / accepted per class.
+        "acceptance_number": acceptance_number,
+        # Per-class plan with the round's totals (None for lots sampled
+        # before defect classes): found / accepted per class.
         "classes": defect_class_service.judge(
             defect_class_service.tally(
                 s for f in field_summaries for s, n in f["by_class"].items() for _ in range(n)
             ),
-            lot.class_plan,
-        )["classes"] if lot.class_plan else None,
+            class_plan,
+        )["classes"] if class_plan else None,
         "fields": field_summaries,
     }
 

@@ -21,7 +21,7 @@ from app.schemas.lot import (
     ReviewInspectionItemRequest,
     StartInspectionRequest,
 )
-from app.services import aql_service, lot_inspection_service, lot_service
+from app.services import aql_service, customer_qc_report, lot_inspection_service, lot_service
 
 router = APIRouter(prefix="/api/lots", tags=["lots"])
 
@@ -450,6 +450,21 @@ async def cancel_inspection(
     )
     await db.commit()
     return {"id": inspection_id, "status": "cancelled"}
+
+
+@router.get("/{lot_id}/customer-qc-results")
+async def get_customer_qc_results(
+    lot_id: int,
+    qc_round: int | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_roles("de_supervisor", "admin")),
+):
+    """The customer's decided QC results for a lot (one round; the latest
+    decided by default), for the digitizing supervisor: the plan and
+    result, defects per field, and each sampled record with the defects
+    that count. See customer_qc_report."""
+    lot = await _get_authorized_lot(db, lot_id, current_user)
+    return await customer_qc_report.build(db, lot_id=lot.id, tenant_id=current_user._tenant_id, qc_round=qc_round)
 
 
 @router.get("/{lot_id}/inspection-report")

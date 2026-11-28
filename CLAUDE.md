@@ -78,6 +78,9 @@ The lot verdict is never automatic. Customer QC batches (`BatchType.qc`) stay op
 - `decide_lot` (`POST /lots/{id}/decide`) applies the verdict, sets `qc_completed_at`/`decided_*`, calls `record_lot_outcome` (round 1 only), and only then calls `task_service.route_to_rework` for each record still `qc_failed`.
 - `fail_task` doesn't create rework for sampled lot records, only for QC tasks outside any lot.
 
+### Customer QC results for the digitizing side (`services/customer_qc_report.py`)
+`GET /api/lots/{id}/customer-qc-results[?qc_round=N]` (de_supervisor/admin): one **decided** round — the current one once the lot is passed/failed/remediation, or any round `resubmit_lot` archived as `LotQcRound`; 409 before the customer decides. Built from the round's `QcFieldResult` effective marks (`get_field_result_tabulation(qc_round=…)`, reviewer names stripped) and, for which records went back, the `qc_lot_decided` audit event's `records_sent_for_rework` (so manual-rate lots and later status changes don't distort it). DE Lots page → **Customer QC results** (`CustomerQcResultsReport.tsx`).
+
 ### Customer access to lots
 Every lot endpoint goes through `routers/lots.py::_get_authorized_lot`: tenant + `check_project_access` (a tenant holds several customer organisations) and, for the customer portal, 404 on draft lots. `list_lots` hides drafts from customers server-side. `create_qc_batches` checks that the body's project, document type and agents belong to the lot's project and its customer organisation.
 

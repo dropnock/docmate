@@ -1,5 +1,6 @@
 import api from "@shared/api/client";
 import type {
+  CustomerQcResults,
   AuditEvent, AvailableStaff, FieldResult, InspectionLevel, Lot, LotDetail, LotInspectionDetail,
   LotInspectionList, LotInspectionReport, QcBatchSummary, QcFieldResultsOut, QcReview, ErrorType, QcFieldStatus,
 } from "@shared/types";
@@ -49,6 +50,14 @@ export function createQcBatches(
 
 export function sendForRemediation(lotId: number) {
   return api.post<Lot>(`/lots/${lotId}/send-for-remediation`);
+}
+
+export const customerQcResultsKey = (lotId: number, round?: number) => ["customer-qc-results", lotId, round] as const;
+
+export function getCustomerQcResults(lotId: number, round?: number) {
+  return api
+    .get<CustomerQcResults>(`/lots/${lotId}/customer-qc-results`, { params: round ? { qc_round: round } : undefined })
+    .then((r) => r.data);
 }
 
 export function getQcFieldResults(lotId: number) {

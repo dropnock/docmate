@@ -7,6 +7,16 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+### Added
+- **Customer QC results for the digitizing supervisor.** On the digitizing
+  portal's Lots page, **Customer QC results** opens the customer's decided QC
+  round of a lot: its plan and result (accepted or rejected, per class), the
+  defects per field, and every record sent back for rework with the defects
+  that count, as the customer's QC supervisor left them. Earlier rounds of a
+  resubmitted lot can be chosen too. It has **Print / Save as PDF**. Nothing
+  is shown until the customer has confirmed the lot, and the customer's
+  reviewers aren't named.
+
 ## [0.9.6] - 2026-11-28
 
 ### Added

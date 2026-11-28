@@ -18,6 +18,7 @@ import StatusDot from "@shared/components/StatusDot";
 import HelpTip from "@shared/components/HelpTip";
 import InspectionLevelTag, { INSPECTION_LEVEL } from "@shared/components/InspectionLevelTag";
 import LotInspectionWorkspace from "../components/LotInspectionWorkspace";
+import CustomerQcResultsReport from "../components/CustomerQcResultsReport";
 import type { CabinetRecord, InspectionLevel, Lot, LotDetail, LotInspectionStatus } from "@shared/types";
 
 const INSPECTION_LEVELS: InspectionLevel[] = ["normal", "tightened", "reduced"];
@@ -56,6 +57,8 @@ export default function LotManager({ projectId }: Props) {
   const [levelChoice, setLevelChoice] = useState<InspectionLevel | undefined>();
   const [workspaceInspectionId, setWorkspaceInspectionId] = useState<number | undefined>();
   const [reportOpen, setReportOpen] = useState(false);
+  // Lot whose customer QC results are open (a decided round exists).
+  const [customerQcLotId, setCustomerQcLotId] = useState<number | null>(null);
   const [recallOpen, setRecallOpen] = useState(false);
   const [recallReason, setRecallReason] = useState("");
   const [removeSelection, setRemoveSelection] = useState<number[]>([]);
@@ -242,6 +245,11 @@ export default function LotManager({ projectId }: Props) {
               }}
             >
               Report
+            </Button>
+          )}
+          {(["passed", "failed", "remediation"].includes(lot.status) || lot.qc_round > 1) && (
+            <Button size="small" onClick={() => setCustomerQcLotId(lot.id)}>
+              Customer QC results
             </Button>
           )}
         </Space>
@@ -698,6 +706,17 @@ export default function LotManager({ projectId }: Props) {
         destroyOnClose
       >
         {detailLotId && <LotInspectionReport lotId={detailLotId} />}
+      </Modal>
+
+      <Modal
+        title="Customer QC Results"
+        open={customerQcLotId !== null}
+        onCancel={() => setCustomerQcLotId(null)}
+        footer={null}
+        width={960}
+        destroyOnClose
+      >
+        {customerQcLotId !== null && <CustomerQcResultsReport lotId={customerQcLotId} />}
       </Modal>
     </div>
   );

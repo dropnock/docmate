@@ -56,7 +56,7 @@ function StatusBadge({ status }: { status: LotInspectionStatus }) {
 
 /** Per-class plan and result, as a plain table (printable). The AQL column
  * is left out when the report omits AQLs (customer view). */
-function ClassTable({ classes, done }: { classes: ClassResults; done: boolean }) {
+export function ClassTable({ classes, done }: { classes: ClassResults; done: boolean }) {
   const showAql = SEVERITIES.some((s) => "aql" in classes[s]);
   return (
     <table style={table}>
