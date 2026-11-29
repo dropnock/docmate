@@ -9,7 +9,7 @@ import { Download, Share2 } from "lucide-react";
 import { formatApiError } from "@shared/api/errors";
 import {
   exportProjectFlags, listProjectFlags, projectFlagsKey, resolveFlag, shareFlags, unshareFlag,
-  type FlagStatus, type RecordFlagListItem,
+  type FlagDiscussionFilter, type FlagStatus, type RecordFlagListItem,
 } from "@shared/api/flags";
 import FlagDiscussion from "@shared/components/FlagDiscussion";
 import RecordViewerDrawer from "@shared/components/RecordViewerDrawer";
@@ -21,10 +21,12 @@ const when = (iso: string | null) => (iso ? dayjs(iso).format("D MMM YYYY, HH:mm
  * record (image + data) with the indexer's note; resolving records what was
  * done and removes the flag. The record stays in its batch either way.
  * Open flags can be shared with the customer's supervisors, who can then
- * see the record and discuss it with the team. */
+ * see the record and discuss it with the team; "Customer commented" and
+ * "Awaiting our reply" narrow the list to the flags they've written on. */
 export default function FlaggedRecords({ projectId }: { projectId: number }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState<FlagStatus>("open");
+  const [discussion, setDiscussion] = useState<FlagDiscussionFilter | "">("");
   const [resolution, setResolution] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
   const [search, setSearch] = useState("");
@@ -35,11 +37,11 @@ export default function FlaggedRecords({ projectId }: { projectId: number }) {
     const t = window.setTimeout(() => setQ(search.trim()), 300);
     return () => window.clearTimeout(t);
   }, [search]);
-  useEffect(() => setSelected([]), [q]);
+  useEffect(() => setSelected([]), [q, discussion]);
 
   const { data: flags = [], isLoading, isFetching } = useQuery({
-    queryKey: projectFlagsKey(projectId, status, q),
-    queryFn: () => listProjectFlags(projectId, status, q),
+    queryKey: projectFlagsKey(projectId, status, q, discussion || undefined),
+    queryFn: () => listProjectFlags(projectId, status, q, discussion || undefined),
     refetchInterval: 30_000,
     placeholderData: keepPreviousData,
   });
@@ -80,7 +82,7 @@ export default function FlaggedRecords({ projectId }: { projectId: number }) {
   });
 
   const exportCsv = useMutation({
-    mutationFn: () => exportProjectFlags(projectId, status),
+    mutationFn: () => exportProjectFlags(projectId, status, discussion || undefined),
     onError: (e: unknown) => message.error(formatApiError(e, "Couldn't export the flags")),
   });
 
@@ -99,9 +101,20 @@ export default function FlaggedRecords({ projectId }: { projectId: number }) {
       key: "shared",
       render: (_, f) =>
         f.shared_at ? (
-          <Tooltip title={`Shared by ${f.shared_by_name ?? "—"} ${when(f.shared_at)}`}>
-            <Tag color="gold">Shared{f.comment_count ? ` · ${f.comment_count} message${f.comment_count === 1 ? "" : "s"}` : ""}</Tag>
-          </Tooltip>
+          <Space size={4} wrap>
+            <Tooltip title={`Shared by ${f.shared_by_name ?? "—"} ${when(f.shared_at)}`}>
+              <Tag color="gold">Shared{f.comment_count ? ` · ${f.comment_count} message${f.comment_count === 1 ? "" : "s"}` : ""}</Tag>
+            </Tooltip>
+            {f.last_comment_side === "customer" ? (
+              <Tooltip title="The customer wrote the latest message">
+                <Tag color="blue" data-flag-awaiting-reply>Awaiting our reply</Tag>
+              </Tooltip>
+            ) : f.customer_comment_count > 0 ? (
+              <Tag data-flag-customer-commented>
+                Customer commented{f.customer_comment_count > 1 ? ` · ${f.customer_comment_count}` : ""}
+              </Tag>
+            ) : null}
+          </Space>
         ) : null,
     },
     ...(status !== "open"
@@ -189,7 +202,17 @@ export default function FlaggedRecords({ projectId }: { projectId: number }) {
           loading={isFetching && !!q}
           data-flag-search
         />
-        {q && !isFetching && (
+        <Segmented
+          value={discussion}
+          onChange={(v) => setDiscussion(v as FlagDiscussionFilter | "")}
+          options={[
+            { label: "All flags", value: "" },
+            { label: "Customer commented", value: "other_side" },
+            { label: "Awaiting our reply", value: "awaiting_reply" },
+          ]}
+          data-flag-discussion-filter
+        />
+        {(q || discussion) && !isFetching && (
           <Typography.Text type="secondary" data-flag-search-count>
             {flags.length} {flags.length === 1 ? "match" : "matches"} in {status === "withdrawn" ? "removed" : status}
           </Typography.Text>
@@ -213,6 +236,10 @@ export default function FlaggedRecords({ projectId }: { projectId: number }) {
               description={
                 q
                   ? `No flags in this tab match "${q}". Try the other tabs or a different search.`
+                  : discussion === "awaiting_reply"
+                    ? "No customer messages are waiting on a reply"
+                    : discussion === "other_side"
+                      ? "The customer hasn't commented on any flag in this tab"
                   : status === "open"
                     ? "Nothing flagged — all clear"
                     : "None"

@@ -177,24 +177,44 @@ async def resolve_flag(db: AsyncSession, *, flag: RecordFlag, resolution: str, u
     return flag
 
 
+DISCUSSION_FILTERS = ("other_side", "awaiting_reply")
+
+
 async def list_flags(
     db: AsyncSession, *, project_id: int, status: str | None, shared_only: bool = False, flag_id: int | None = None,
-    q: str | None = None,
+    q: str | None = None, discussion: str | None = None, viewer_side: str = "digitizing",
 ) -> list[dict]:
     """Flags in a project, newest first, with what a supervisor needs to
     pick one up: the record's filename, its batch, who raised/closed it,
-    whether it's shared with the customer and how long its discussion is.
+    whether it's shared with the customer and how long its discussion is
+    (all messages, the customer's, and which side wrote last).
     shared_only is what a customer supervisor gets. q narrows to flags whose
     record name, identifier, batch, issue, resolution or any discussion
     message contains it (any case); a number also matches the record or
-    flag id."""
+    flag id. discussion narrows by the other side's messages, as seen from
+    viewer_side ("digitizing" | "customer"): "other_side" = they've written
+    at least once, "awaiting_reply" = theirs is the latest message."""
     raiser, closer, sharer = aliased(User), aliased(User), aliased(User)
     comments = (
         select(func.count(FlagComment.id)).where(FlagComment.flag_id == RecordFlag.id).scalar_subquery()
     )
+    customer_comments = (
+        select(func.count(FlagComment.id))
+        .join(User, User.id == FlagComment.author_id)
+        .where(FlagComment.flag_id == RecordFlag.id, User.portal == Portal.customer)
+        .scalar_subquery()
+    )
+    last_portal = (
+        select(User.portal)
+        .join(FlagComment, FlagComment.author_id == User.id)
+        .where(FlagComment.flag_id == RecordFlag.id)
+        .order_by(FlagComment.created_at.desc(), FlagComment.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
     stmt = (
         select(RecordFlag, Record.original_filename, Record.source_identifier, Record.status, Batch.name,
-               raiser.full_name, closer.full_name, sharer.full_name, comments)
+               raiser.full_name, closer.full_name, sharer.full_name, comments, customer_comments, last_portal)
         .join(Record, Record.id == RecordFlag.record_id)
         .outerjoin(Batch, Batch.id == Record.batch_id)
         .join(raiser, raiser.id == RecordFlag.raised_by)
@@ -227,6 +247,15 @@ async def list_flags(
             n = int(term.lstrip("#"))
             conds += [RecordFlag.record_id == n, RecordFlag.id == n]
         stmt = stmt.where(or_(*conds))
+    if discussion:
+        other = Portal.digitizing if viewer_side == "customer" else Portal.customer
+        if discussion == "other_side":
+            other_count = customer_comments if other == Portal.customer else comments - customer_comments
+            stmt = stmt.where(other_count > 0)
+        elif discussion == "awaiting_reply":
+            stmt = stmt.where(last_portal == other)
+        else:
+            raise ValueError(f"unknown discussion filter {discussion!r}")
     return [
         {
             **flag_out(flag),
@@ -238,9 +267,11 @@ async def list_flags(
             "closed_by_name": closed_name,
             "shared_by_name": shared_name,
             "comment_count": comment_count or 0,
+            "customer_comment_count": customer_count or 0,
+            "last_comment_side": _side(last),
         }
         for flag, filename, source_identifier, record_status, batch_name, raised_name, closed_name, shared_name,
-        comment_count in (await db.execute(stmt)).all()
+        comment_count, customer_count, last in (await db.execute(stmt)).all()
     ]
 
 
@@ -266,10 +297,12 @@ def _csv_cell(value) -> str:
     return text
 
 
-async def export_flags_csv(db: AsyncSession, *, project_id: int, status: str | None, user, tenant_id: int) -> str:
+async def export_flags_csv(
+    db: AsyncSession, *, project_id: int, status: str | None, user, tenant_id: int, discussion: str | None = None,
+) -> str:
     """The flag list as CSV (UTF-8 with a BOM so Excel reads accents), one
     row per flag. The export itself is audited against the project."""
-    flags = await list_flags(db, project_id=project_id, status=status)
+    flags = await list_flags(db, project_id=project_id, status=status, discussion=discussion)
     threads: dict[int, list[str]] = {}
     for c in await _comments(db, [f["id"] for f in flags]):
         threads.setdefault(c["flag_id"], []).append(
@@ -286,7 +319,7 @@ async def export_flags_csv(db: AsyncSession, *, project_id: int, status: str | N
     await audit_service.write_event(
         db, tenant_id=tenant_id, entity_type=AuditEntityType.project, entity_id=project_id,
         action=AuditAction.flags_exported, performed_by=user.id,
-        new_value={"status": status or "all", "rows": len(flags)},
+        new_value={"status": status or "all", "rows": len(flags), **({"discussion": discussion} if discussion else {})},
     )
     return out.getvalue()
 
@@ -431,6 +464,12 @@ async def add_comment(db: AsyncSession, *, flag: RecordFlag, body: str, user, te
     return (await _comments(db, [flag.id], comment_id=comment.id))[0]
 
 
+def _side(portal) -> str | None:
+    if portal is None:
+        return None
+    return "customer" if getattr(portal, "value", portal) == Portal.customer.value else "digitizing"
+
+
 async def _comments(db: AsyncSession, flag_ids: list[int], comment_id: int | None = None) -> list[dict]:
     if not flag_ids:
         return []
@@ -445,7 +484,7 @@ async def _comments(db: AsyncSession, flag_ids: list[int], comment_id: int | Non
     return [
         {
             "id": c.id, "flag_id": c.flag_id, "author_id": c.author_id, "author_name": name,
-            "author_side": "customer" if getattr(portal, "value", portal) == Portal.customer.value else "digitizing",
+            "author_side": _side(portal),
             "body": c.body, "created_at": c.created_at,
         }
         for c, name, portal in (await db.execute(stmt)).all()

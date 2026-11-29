@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    AuditAction, AuditLog, Notification, Organization, OrgType, Portal, TaskType, User, UserRole,
+    AuditAction, AuditLog, Notification, Organization, OrgType, Portal, Record, RecordStatus, TaskType, User, UserRole,
 )
 from app.services import task_service
 from tests.conftest import token
@@ -274,3 +274,57 @@ class TestSearch:
 
         await client.post(f"/api/flags/{f1}/comments", json={"body": "See the Parish register"}, headers=_cust(cust))
         assert await ids("parish", cust) == [f1]                # discussion message
+
+
+class TestDiscussionFilter:
+    """GET /projects/{id}/flags?discussion=other_side|awaiting_reply — the
+    flags the other side has written on, or is waiting on a reply to."""
+
+    async def test_digitizing_supervisor_finds_customer_comments(self, db: AsyncSession, seed, client):
+        p = await _people(db, seed)
+        r3 = Record(batch_id=seed["batch"].id, status=RecordStatus.pending, current_version=1)
+        db.add(r3)
+        await db.commit()
+        f1 = await _flag(db, seed, client, seed["record"], "Owner name cut off")   # customer wrote, we replied
+        f2 = await _flag(db, seed, client, seed["record2"], "Folio illegible")     # customer wrote last
+        f3 = await _flag(db, seed, client, r3, "Stamp over the date")              # only we wrote
+        await _share(client, seed, [f1, f2, f3])
+        cust, sup = p["cust"], p["sup"]
+
+        async def say(fid, who, body):
+            h = _cust(who) if who is cust else _de(who)
+            assert (await client.post(f"/api/flags/{fid}/comments", json={"body": body}, headers=h)).status_code == 201
+
+        await say(f1, cust, "Use the margin folio")
+        await say(f1, sup, "Done")
+        await say(f2, cust, "Is this the 1950 register?")
+        await say(f3, sup, "Customer, can you check this one?")
+
+        async def ids(who, discussion=None):
+            params = {"discussion": discussion} if discussion else {}
+            r = await client.get(_list_url(seed), params=params, headers=(_cust if who is cust else _de)(who))
+            assert r.status_code == 200, r.text
+            return r.json()
+
+        rows = {f["id"]: f for f in await ids(sup)}
+        assert [(rows[f]["comment_count"], rows[f]["customer_comment_count"], rows[f]["last_comment_side"])
+                for f in (f1, f2, f3)] == [(2, 1, "digitizing"), (1, 1, "customer"), (1, 0, "digitizing")]
+
+        assert sorted(f["id"] for f in await ids(sup, "other_side")) == sorted([f1, f2])
+        assert [f["id"] for f in await ids(sup, "awaiting_reply")] == [f2]
+        # the same filters, from the customer's side, look at the digitizing team's messages
+        assert sorted(f["id"] for f in await ids(cust, "other_side")) == sorted([f1, f3])
+        assert sorted(f["id"] for f in await ids(cust, "awaiting_reply")) == sorted([f1, f3])
+
+        r = await client.get(_list_url(seed), params={"discussion": "bogus"}, headers=_de(sup))
+        assert r.status_code == 422
+
+        # replying takes it off "awaiting reply" but it stays under "customer commented"
+        await say(f2, sup, "Yes, 1950")
+        assert await ids(sup, "awaiting_reply") == []
+        assert sorted(f["id"] for f in await ids(sup, "other_side")) == sorted([f1, f2])
+
+        resp = await client.get(f"{_list_url(seed)}/export", params={"discussion": "other_side"}, headers=_de(sup))
+        assert resp.status_code == 200
+        rows = list(csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig"))))
+        assert sorted(int(r["Flag ID"]) for r in rows) == sorted([f1, f2])

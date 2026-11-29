@@ -108,6 +108,11 @@ async def list_project_flags(
     project_id: int,
     status: str | None = Query(FlagStatus.open.value, description="open | resolved | withdrawn, or empty for all"),
     q: str | None = Query(None, max_length=200, description="Search record, batch, issue, resolution and messages"),
+    discussion: str | None = Query(
+        None,
+        description="other_side: the other side (the customer, for the digitizing team) has written in the "
+                    "discussion; awaiting_reply: theirs is the latest message",
+    ),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_roles("de_supervisor", "admin", "customer_supervisor")),
 ):
@@ -115,8 +120,12 @@ async def list_project_flags(
     await _project(project_id, db, current_user)
     if status and status not in {s.value for s in FlagStatus}:
         raise HTTPException(status_code=422, detail="Unknown flag status")
+    if discussion and discussion not in flag_service.DISCUSSION_FILTERS:
+        raise HTTPException(status_code=422, detail="Unknown discussion filter")
+    customer = flag_service.is_customer(current_user)
     return await flag_service.list_flags(
-        db, project_id=project_id, status=status or None, shared_only=flag_service.is_customer(current_user), q=q,
+        db, project_id=project_id, status=status or None, shared_only=customer, q=q,
+        discussion=discussion or None, viewer_side="customer" if customer else "digitizing",
     )
 
 
@@ -124,6 +133,7 @@ async def list_project_flags(
 async def export_project_flags(
     project_id: int,
     status: str | None = Query(FlagStatus.open.value, description="open | resolved | withdrawn, or empty for all"),
+    discussion: str | None = Query(None, description="As for GET /projects/{id}/flags"),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_roles("de_supervisor", "admin")),
 ):
@@ -131,8 +141,11 @@ async def export_project_flags(
     await _project(project_id, db, current_user)
     if status and status not in {s.value for s in FlagStatus}:
         raise HTTPException(status_code=422, detail="Unknown flag status")
+    if discussion and discussion not in flag_service.DISCUSSION_FILTERS:
+        raise HTTPException(status_code=422, detail="Unknown discussion filter")
     body = await flag_service.export_flags_csv(
         db, project_id=project_id, status=status or None, user=current_user, tenant_id=current_user._tenant_id,
+        discussion=discussion or None,
     )
     await db.commit()
     filename = f"flagged_records_{project_id}_{status or 'all'}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.csv"

@@ -8,6 +8,11 @@ See `RELEASING.md` for how to cut a release.
 ## [Unreleased]
 
 ### Added
+- **Find the flags the customer has written on.** The digitizing portal's
+  Flagged Records page has two new filters beside the search:
+  **Customer commented** (a customer supervisor has written in the flag's
+  discussion) and **Awaiting our reply** (the customer wrote the latest
+  message). Rows carry matching tags, and Export CSV follows the filter.
 - **Customer QC results for the digitizing supervisor.** On the digitizing
   portal's Lots page, **Customer QC results** opens the customer's decided QC
   round of a lot: its plan and result (accepted or rejected, per class), the
