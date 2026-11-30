@@ -94,9 +94,12 @@ export function RangeArrayField({
         value={inputValue}
         onChange={(e) => setInputValue(e.target.value)}
         onBlur={handleBlur}
-        disabled={disabled}
+        // Read-only rather than disabled, so a long list can still be
+        // scrolled, selected and copied (see ReadOnlyTextWidget).
+        readOnly={disabled}
+        aria-readonly={disabled || undefined}
         placeholder={isStr ? "alpha, beta, gamma" : "700-750, 800, 805-810"}
-        rows={2}
+        {...(disabled ? { autoSize: { minRows: 1 } } : { rows: 2 })}
         style={{ fontFamily: "monospace", fontSize: 13 }}
       />
       {hasError ? (
@@ -415,6 +418,32 @@ export function CountryWidget({ value, onChange, id, required, disabled, rawErro
       status={hasError ? "error" : undefined}
       disabled={disabled}
       allowClear
+    />
+  );
+}
+
+// ─── Read-only text ──────────────────────────────────────────────────────────
+// What a reviewer sees in a read-only form (SchemaForm readOnly) for text,
+// number, date and country fields: the whole value, wrapped onto as many
+// lines as it needs. A disabled input can't scroll or be selected, so a
+// value wider than the box was cut off; this one is read-only instead — it
+// can be focused, selected and copied, never edited.
+export function ReadOnlyTextWidget({ value, id, rawErrors, schema }: WidgetProps) {
+  const text = value === undefined || value === null ? "" : String(value);
+  return (
+    <Input.TextArea
+      id={id}
+      readOnly
+      aria-readonly
+      autoSize={{ minRows: 1 }}
+      value={text}
+      placeholder={text ? undefined : "—"}
+      status={rawErrors && rawErrors.length > 0 ? "error" : undefined}
+      style={{
+        resize: "none", background: "#F8FAFC", color: "rgba(0, 0, 0, 0.88)",
+        ...(schema?.type === "number" || schema?.type === "integer" ? { fontVariantNumeric: "tabular-nums" } : {}),
+      }}
+      data-readonly-field
     />
   );
 }

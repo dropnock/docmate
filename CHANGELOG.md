@@ -22,6 +22,14 @@ See `RELEASING.md` for how to cut a release.
   is shown until the customer has confirmed the lot, and the customer's
   reviewers aren't named.
 
+### Fixed
+- **Long values in read-only record forms can be read in full.** In the
+  customer QC review, the QC supervisor's Review & decide page and the
+  digitizing supervisor's lot inspection, text, number, date and country
+  fields were disabled inputs: a value longer than the box was cut off and
+  couldn't be scrolled or selected. They now wrap onto as many lines as they
+  need and can be selected and copied, still without being editable.
+
 ## [0.9.6] - 2026-11-28
 
 ### Added

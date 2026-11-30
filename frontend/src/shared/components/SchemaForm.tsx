@@ -3,7 +3,9 @@ import type RjsfForm from "@rjsf/core";
 import validator from "@rjsf/validator-ajv8";
 import { getDefaultFormState, type ErrorSchema, type FormValidation, type RJSFSchema } from "@rjsf/utils";
 import { useState, useEffect, useMemo, useRef, forwardRef, useImperativeHandle, type KeyboardEvent } from "react";
-import { RangeArrayField, ParcelArrayField, DateTextWidget, CountryWidget, buildAutoUiSchema } from "./rjsf/CustomWidgets";
+import {
+  RangeArrayField, ParcelArrayField, DateTextWidget, CountryWidget, ReadOnlyTextWidget, buildAutoUiSchema,
+} from "./rjsf/CustomWidgets";
 import { WorkspaceErrorBoundary } from "./WorkspaceErrorBoundary";
 import { describeRequiredPath, findMissingRequired } from "./requiredRules";
 
@@ -25,7 +27,10 @@ interface Props {
   // fully expanded but non-interactive — same widgets and structure as the
   // editable form, just disabled. RJSF's disabled prop cascades to every
   // field/widget automatically, and the custom widgets already read it
-  // correctly (see CustomWidgets.tsx's ui:disabled handling).
+  // correctly (see CustomWidgets.tsx's ui:disabled handling). Text, number,
+  // date and country fields are the exception: they render as wrapped
+  // read-only text (ReadOnlyTextWidget) so a long value can be read in full,
+  // selected and copied — a disabled input cuts it off and can't scroll.
   readOnly?: boolean;
   // Notes shown under particular fields without blocking submit — the
   // defects a reworked record was sent back for (ReworkDefects.tsx).
@@ -182,6 +187,12 @@ function validateRequired(
   return errors;
 }
 
+const EDIT_WIDGETS = { DateText: DateTextWidget, Country: CountryWidget };
+const READ_ONLY_WIDGETS = {
+  TextWidget: ReadOnlyTextWidget, TextareaWidget: ReadOnlyTextWidget,
+  DateText: ReadOnlyTextWidget, Country: ReadOnlyTextWidget,
+};
+
 const SchemaForm = forwardRef<SchemaFormHandle, Props>(function SchemaForm(
   { schema, initialValues, onSubmit, formId, readOnly, fieldNotes }: Props,
   ref,
@@ -237,7 +248,7 @@ const SchemaForm = forwardRef<SchemaFormHandle, Props>(function SchemaForm(
           disabled={readOnly}
           extraErrors={fieldNotes}
           extraErrorsBlockSubmit={false}
-          widgets={{ DateText: DateTextWidget, Country: CountryWidget }}
+          widgets={readOnly ? READ_ONLY_WIDGETS : EDIT_WIDGETS}
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           fields={{ RangeArray: RangeArrayField, ParcelArray: ParcelArrayField } as any}
         >
