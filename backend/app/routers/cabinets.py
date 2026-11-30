@@ -11,6 +11,7 @@ from app.models.project import Project
 from app.models.record import Record
 from app.schemas.cabinet import (
     AssignQaAgentRequest,
+    SendBackToQaRequest,
     CabinetOut,
     CreateIndexingBatchRequest,
     IngestJsonRequest,
@@ -205,3 +206,26 @@ async def assign_qa_agent(
     )
     await db.commit()
     return {"id": batch.id, "status": batch.status, "assigned_count": assigned_count}
+
+
+@router.post("/batches/{batch_id}/send-back-to-qa")
+async def send_batch_back_to_qa(
+    batch_id: int,
+    body: SendBackToQaRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_roles("de_supervisor", "admin")),
+):
+    """Reopen a complete batch for a second round of internal QA (see
+    batch_service.send_back_to_qa); then assign it with assign-qa."""
+    existing_batch = await db.get(Batch, batch_id)
+    if not existing_batch:
+        raise HTTPException(status_code=404, detail="Batch not found")
+    project = await db.get(Project, existing_batch.project_id)
+    check_project_access(project, current_user)
+
+    batch, records = await batch_service.send_back_to_qa(
+        db, batch_id=batch_id, note=body.note, record_ids=body.record_ids,
+        supervisor_id=current_user.id, tenant_id=current_user._tenant_id,
+    )
+    await db.commit()
+    return {"id": batch.id, "status": batch.status, "sent_back_count": len(records)}

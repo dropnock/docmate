@@ -1,5 +1,5 @@
 import {
-  Button, Card, Col, Empty, InputNumber, Row, Select, Spin,
+  Alert, Button, Card, Col, Empty, Input, InputNumber, Modal, Row, Select, Spin,
   Table, Tag, Typography, message,
 } from "antd";
 import { useState } from "react";
@@ -30,6 +30,9 @@ export default function CabinetAssignment({ projectId }: Props) {
   const [selectedDocType, setSelectedDocType] = useState<number | undefined>();
   const [agentAllocations, setAgentAllocations] = useState<Record<number, number>>({});
   const [qaAssign, setQaAssign] = useState<Record<number, number>>({});
+  // The complete batch whose Send back to QA dialog is open, and its note.
+  const [sendBack, setSendBack] = useState<Batch | null>(null);
+  const [sendBackNote, setSendBackNote] = useState("");
 
   // One cabinet per project — auto-load
   const { data: cabinets = [], isLoading: cabLoading } = useCabinets(projectId);
@@ -130,6 +133,22 @@ export default function CabinetAssignment({ projectId }: Props) {
     onError: (e) => message.error(formatApiError(e, "Failed to assign QA agent")),
   });
 
+  const sendBackMutation = useMutation({
+    mutationFn: ({ batchId, note }: { batchId: number; note: string }) =>
+      api
+        .post<{ sent_back_count: number }>(`/cabinets/batches/${batchId}/send-back-to-qa`, { note })
+        .then((r) => r.data),
+    onSuccess: (data) => {
+      message.success(
+        `${data.sent_back_count} record${data.sent_back_count === 1 ? "" : "s"} sent back to QA — assign a QA agent to start the round`,
+      );
+      setSendBack(null);
+      setSendBackNote("");
+      qc.invalidateQueries({ queryKey: ["project-batches", projectId] });
+    },
+    onError: (e) => message.error(formatApiError(e, "Couldn't send the batch back to QA")),
+  });
+
   const pendingCount = records.filter((r) => r.status === "pending").length;
   const totalAllocated = Object.values(agentAllocations).reduce((s, n) => s + n, 0);
 
@@ -164,7 +183,7 @@ export default function CabinetAssignment({ projectId }: Props) {
       ),
     },
     {
-      title: "Assign QA Agent",
+      title: "QA",
       key: "qa",
       render: (_: unknown, batch: Batch) =>
         batch.status === "qa_review" ? (
@@ -193,6 +212,17 @@ export default function CabinetAssignment({ projectId }: Props) {
               </Button>
             </Col>
           </Row>
+        ) : batch.status === "complete" && (batch.batch_type ?? "indexing") === "indexing" ? (
+          <Button
+            size="small"
+            onClick={() => {
+              setSendBack(batch);
+              setSendBackNote("");
+            }}
+            data-send-back-to-qa={batch.id}
+          >
+            Send back to QA
+          </Button>
         ) : null,
     },
   ];
@@ -280,6 +310,37 @@ export default function CabinetAssignment({ projectId }: Props) {
           {pendingCount === 0 && staff.length === 0 && !selectedShift && (
             <Empty description="Select a shift to see available agents" />
           )}
+
+          <Modal
+            open={!!sendBack}
+            title={sendBack ? `Send "${sendBack.name}" back to QA?` : undefined}
+            okText="Send back to QA"
+            okButtonProps={{ disabled: !sendBackNote.trim(), loading: sendBackMutation.isPending }}
+            onOk={() => sendBack && sendBackMutation.mutate({ batchId: sendBack.id, note: sendBackNote.trim() })}
+            onCancel={() => setSendBack(null)}
+            destroyOnHidden
+          >
+            <Typography.Paragraph>
+              Every QA-passed record in this batch goes back to QA for another review. The batch returns to
+              QA review, and you assign a QA agent as usual. It completes again when they pass every record.
+            </Typography.Paragraph>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message="If any of these records are in a draft lot, its passed inspection no longer counts — inspect the lot again once QA is done. Records in a lot that has gone to the customer can't be sent back."
+            />
+            <Input.TextArea
+              rows={3}
+              maxLength={2000}
+              showCount
+              autoFocus
+              placeholder="Why does it need another look? The QA agent sees this on each record."
+              value={sendBackNote}
+              onChange={(e) => setSendBackNote(e.target.value)}
+              data-send-back-note
+            />
+          </Modal>
 
           <Card title="Batches">
             {batchLoading ? (

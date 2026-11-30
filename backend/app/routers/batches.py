@@ -12,7 +12,7 @@ from app.models.batch import Batch, BatchStatus
 from app.models.document_type import DocumentType
 from app.models.project import Project
 from app.models.record import Record, RecordStatus
-from app.models.task import Task, TaskType
+from app.models.task import Task, TaskStatus, TaskType
 from app.models.user import User
 from app.schemas.batch import (
     BatchOut, BatchReassignRequest, DocumentTypeCreate, DocumentTypeOut, RecordListResponse,
@@ -60,18 +60,31 @@ async def _attach_assignee_names(db: AsyncSession, batches: list[Batch]) -> list
     if not batch_ids:
         return batches
 
-    counts = await db.execute(
-        select(Task.batch_id, Task.task_type, Task.assigned_to, func.count())
+    open_task = Task.status.in_([TaskStatus.pending, TaskStatus.in_progress])
+    counts = (await db.execute(
+        select(Task.batch_id, Task.task_type, Task.assigned_to, open_task, func.count())
         .where(
             Task.batch_id.in_(batch_ids),
             Task.task_type.in_([TaskType.indexing, TaskType.qa]),
-            Task.assigned_to.is_not(None),
         )
-        .group_by(Task.batch_id, Task.task_type, Task.assigned_to)
-    )
+        .group_by(Task.batch_id, Task.task_type, Task.assigned_to, open_task)
+    )).all()
+    # A batch sent back for another QA round (batch_service.send_back_to_qa)
+    # has finished QA tasks from the first round and open ones for this one:
+    # while any are open, the QA agent is whoever holds the open ones (or
+    # nobody yet), not the first round's reviewer.
+    open_qa = {b for b, t, _, is_open, _ in counts if t == TaskType.qa and is_open}
+    per_agent: dict[tuple[int, TaskType, int], int] = {}
+    for batch_id, task_type, assigned_to, is_open, count in counts:
+        if assigned_to is None:
+            continue
+        if task_type == TaskType.qa and batch_id in open_qa and not is_open:
+            continue
+        key = (batch_id, task_type, assigned_to)
+        per_agent[key] = per_agent.get(key, 0) + count
     agent_by_key: dict[tuple[int, TaskType], int] = {}
     best_count: dict[tuple[int, TaskType], int] = {}
-    for batch_id, task_type, assigned_to, count in counts.all():
+    for (batch_id, task_type, assigned_to), count in per_agent.items():
         key = (batch_id, task_type)
         if count > best_count.get(key, 0):
             best_count[key] = count
