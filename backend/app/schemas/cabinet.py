@@ -43,5 +43,11 @@ class CreateIndexingBatchRequest(BaseModel):
     agent_id: int
 
 
+class SendBackToQaRequest(BaseModel):
+    note: str = Field(max_length=2000)
+    # Only these QA-passed records of the batch; all of them when omitted.
+    record_ids: list[int] | None = None
+
+
 class AssignQaAgentRequest(BaseModel):
     agent_id: int

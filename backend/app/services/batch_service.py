@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.batch import Batch, BatchStatus
+from app.models.batch import Batch, BatchStatus, BatchType
 from app.models.audit_log import AuditAction, AuditEntityType
 from app.models.record import Record, RecordStatus
 from app.models.task import Task, TaskStatus, TaskType
@@ -378,3 +378,145 @@ async def reassign_batch(
         )
         for tid in task_ids
     ]
+
+
+async def send_back_to_qa(
+    db: AsyncSession,
+    *,
+    batch_id: int,
+    note: str,
+    supervisor_id: int,
+    tenant_id: int,
+    record_ids: list[int] | None = None,
+) -> tuple[Batch, list[Record]]:
+    """A digitizing supervisor reopens a complete batch for a second round
+    of internal QA: its qa_passed records (or the chosen ones) go back to
+    qa_pending with a fresh, unassigned QA task in this same batch, and the
+    batch returns to qa_review, so "Assign QA Agent" hands the whole round
+    to a reviewer in one go. When the new QA tasks pass, the batch completes
+    again (task_service._maybe_complete_batch).
+
+    The note is required: each record gets a requeued_for_qa event carrying
+    it, which is what the QA reviewer's rework banner shows
+    (rework_defects.open_rework_defects).
+
+    Records already in a lot: a lot that has gone to the customer (any
+    status but draft) refuses the whole send-back, since its records are
+    the customer's to sample now — recall the lot first. A draft lot with an
+    inspection in progress refuses too (its sample is drawn from these
+    records). Otherwise a passed inspection of a draft lot is superseded,
+    as when records are removed, because it no longer describes what will
+    be released; release then needs a fresh one once QA is done."""
+    from app.models.lot import Lot, LotRecord, LotStatus
+    from app.models.lot_inspection import LotInspection, LotInspectionStatus
+    from app.services import lot_inspection_service
+    from app.services.lock_service import release_lock
+
+    note = (note or "").strip()
+    if not note:
+        raise HTTPException(status_code=422, detail="Say why the batch is going back to QA")
+    if len(note) > 2000:
+        raise HTTPException(status_code=422, detail="Keep the note under 2000 characters")
+
+    batch = (await db.execute(
+        select(Batch).where(Batch.id == batch_id).with_for_update().execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+    if not batch:
+        raise HTTPException(status_code=404, detail="Batch not found")
+    if batch.batch_type == BatchType.qc:
+        raise HTTPException(status_code=409, detail="Customer QC batches don't go through internal QA")
+    if batch.status != BatchStatus.complete:
+        raise HTTPException(
+            status_code=409,
+            detail="Only a complete batch can be sent back to QA — this one is "
+                   f"{batch.status.value.replace('_', ' ')}",
+        )
+
+    passed = list((await db.execute(
+        select(Record).where(
+            Record.batch_id == batch_id,
+            Record.status == RecordStatus.qa_passed,
+        ).order_by(Record.id)
+    )).scalars().all())
+    if record_ids:
+        wanted = set(record_ids)
+        records = [r for r in passed if r.id in wanted]
+        missing = sorted(wanted - {r.id for r in records})
+        if missing:
+            raise HTTPException(
+                status_code=422, detail=f"Not QA-passed records of this batch: {missing}",
+            )
+    else:
+        records = passed
+    if not records:
+        raise HTTPException(status_code=409, detail="This batch has no QA-passed records to send back")
+
+    ids = [r.id for r in records]
+    in_lots = (await db.execute(
+        select(LotRecord.lot_id, LotRecord.record_id).where(LotRecord.record_id.in_(ids))
+    )).all()
+    by_lot: dict[int, list[int]] = {}
+    for lot_id, rid in in_lots:
+        by_lot.setdefault(lot_id, []).append(rid)
+    lots: list[Lot] = []
+    for lot_id in sorted(by_lot):
+        lot = (await db.execute(
+            select(Lot).where(Lot.id == lot_id).with_for_update().execution_options(populate_existing=True)
+        )).scalar_one()
+        if lot.status != LotStatus.draft:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{len(by_lot[lot_id])} of these records are in lot \"{lot.name}\", which has gone to "
+                       "the customer — recall the lot first, or send back only the other records",
+            )
+        busy = (await db.execute(
+            select(LotInspection.id).where(
+                LotInspection.lot_id == lot_id, LotInspection.status == LotInspectionStatus.in_progress,
+            )
+        )).first()
+        if busy:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Lot \"{lot.name}\" has an inspection in progress on these records — finish or cancel it first",
+            )
+        lots.append(lot)
+
+    for record in records:
+        await release_lock(db, record=record, user_id=supervisor_id, tenant_id=tenant_id)
+        record.status = RecordStatus.qa_pending
+        db.add(Task(
+            record_id=record.id, batch_id=batch_id, task_type=TaskType.qa,
+            assigned_to=None, assigned_by=supervisor_id, status=TaskStatus.pending,
+        ))
+        await audit_service.write_event(
+            db, tenant_id=tenant_id, entity_type=AuditEntityType.record, entity_id=record.id,
+            action=AuditAction.requeued_for_qa, performed_by=supervisor_id,
+            old_value={"status": RecordStatus.qa_passed.value},
+            new_value={"status": RecordStatus.qa_pending.value, "batch_id": batch_id},
+            metadata={"note": note, "batch_sent_back": True},
+        )
+
+    batch.status = BatchStatus.qa_review
+    batch.completed_at = None
+    await audit_service.write_event(
+        db, tenant_id=tenant_id, entity_type=AuditEntityType.batch, entity_id=batch_id,
+        action=AuditAction.status_changed, performed_by=supervisor_id,
+        old_value={"status": BatchStatus.complete.value},
+        new_value={"status": BatchStatus.qa_review.value, "reason": "sent_back_to_qa"},
+        metadata={"note": note, "record_count": len(records), "record_ids": ids},
+    )
+
+    for lot in lots:
+        superseded = await lot_inspection_service.supersede_passed(db, lot)
+        await audit_service.write_event(
+            db, tenant_id=tenant_id, entity_type=AuditEntityType.lot, entity_id=lot.id,
+            action=AuditAction.requeued_for_qa, performed_by=supervisor_id,
+            new_value={"batch_id": batch_id, "record_count": len(by_lot[lot.id])},
+            metadata={
+                "note": note, "record_ids": sorted(by_lot[lot.id]),
+                "superseded_inspection_id": superseded.id if superseded else None,
+            },
+        )
+
+    await db.flush()
+    return batch, records

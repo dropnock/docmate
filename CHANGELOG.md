@@ -8,6 +8,14 @@ See `RELEASING.md` for how to cut a release.
 ## [Unreleased]
 
 ### Added
+- **Send a complete batch back to QA.** On Cabinet Assignment, a complete
+  batch has a **Send back to QA** button: with a note saying why, every
+  QA-passed record returns to QA in the same batch, which goes back to QA
+  review for the usual Assign QA Agent. The QA agent sees the note on each
+  record, and the batch completes again when every record passes. Records
+  in a lot that has gone to the customer can't be sent back; a draft lot's
+  passed inspection no longer counts, so it is inspected again before
+  release.
 - **Find the flags the customer has written on.** The digitizing portal's
   Flagged Records page has two new filters beside the search:
   **Customer commented** (a customer supervisor has written in the flag's
