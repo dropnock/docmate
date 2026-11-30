@@ -122,9 +122,12 @@ export default function LotInspectionWorkspace({ lotId, inspectionId, onClose }:
     },
     onSuccess: async () => {
       message.success("Review saved");
+      // staleTime 0: the cached copy (fresh for 30 s by default) still has
+      // this record pending, so "next" would pick it again and not move on.
       const refreshed = await qc.fetchQuery({
         queryKey: lotInspectionKey(lotId, inspectionId),
         queryFn: () => getInspection(lotId, inspectionId),
+        staleTime: 0,
       });
       invalidate();
       const next = refreshed.items.find((i) => i.status === "pending");
