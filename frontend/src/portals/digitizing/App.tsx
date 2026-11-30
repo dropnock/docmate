@@ -15,6 +15,7 @@ import {
   CheckSquare,
   Flag,
   Radio,
+  BookOpen,
 } from "lucide-react";
 import { useQuery, QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@shared/query/queryClient";
@@ -48,6 +49,7 @@ const CabinetAssignment = lazy(() => import("./pages/CabinetAssignment"));
 const LotManager = lazy(() => import("./pages/LotManager"));
 const FlaggedRecords = lazy(() => import("./pages/FlaggedRecords"));
 const WhosOnline = lazy(() => import("./pages/WhosOnline"));
+const Help = lazy(() => import("@shared/components/HelpPage"));
 
 const { Sider, Content } = Layout;
 const qc = createQueryClient();
@@ -75,7 +77,10 @@ const ADMIN_PAGES = [
   { key: "/online", label: "Who's Online", icon: <Radio size={16} /> },
 ];
 
-const FULL_BLEED_ROUTES = new Set(["/my-tasks"]);
+// Help is for everyone; the backend picks the manuals for the user's role.
+const HELP_PAGES = [{ key: "/help", label: "Help", icon: <BookOpen size={16} /> }];
+
+const FULL_BLEED_ROUTES = new Set(["/my-tasks", "/help"]);
 
 function AppInner() {
   const [siderCollapsed, setSiderCollapsed] = useState(false);
@@ -104,6 +109,7 @@ function AppInner() {
     ...(isAdmin
       ? [{ type: "group" as const, label: "Admin", children: ADMIN_PAGES }]
       : []),
+    { type: "group" as const, label: "Help", children: HELP_PAGES },
   ];
 
   const isWorkspacePage = FULL_BLEED_ROUTES.has(location.pathname);
@@ -171,6 +177,7 @@ function AppInner() {
           <Suspense fallback={<PageSkeleton />}>
             <Routes>
               <Route path="/" element={<Navigate to={defaultRoute} replace />} />
+              <Route path="/help" element={<Help />} />
 
               <Route
                 path="/cabinets"

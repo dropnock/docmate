@@ -69,7 +69,8 @@ async def cust_supervisor(db: AsyncSession, seed):
 class TestBuild:
     def test_writes_every_manual(self, built):
         cat = (built / "manuals.json").read_text()
-        for slug in ("supervisor-manual", "reviewer-manual", "supervisor-workbook", "reviewer-workbook"):
+        for slug in ("supervisor-manual", "reviewer-manual", "supervisor-workbook", "reviewer-workbook",
+                     "de-supervisor-manual", "indexer-manual", "qa-manual"):
             assert (built / "web" / f"{slug}.html").is_file()
             assert (built / "print" / f"{slug}.html").is_file()
             assert slug in cat
@@ -90,6 +91,16 @@ class TestBuild:
         assert "v9.9.9" in page
         assert 'href="#7-lot-settings-and-the-aql-configuration"' in page
         assert page.count("<h1") == 1
+
+    def test_each_manual_names_its_portal(self, built):
+        cust = (built / "web" / "reviewer-manual.html").read_text()
+        de = (built / "web" / "indexer-manual.html").read_text()
+        assert "Customer Portal" in cust and "Digitizing Portal" not in cust
+        assert "Digitizing Portal" in de and "Customer Portal" not in de
+        assert "ask your supervisor" in de
+        assert '--product-portal: "DocMate Digitizing Portal"' in (built / "print" / "qa-manual.html").read_text()
+        cat = {m["slug"]: m["portal"] for m in __import__("json").loads((built / "manuals.json").read_text())["manuals"]}
+        assert cat["reviewer-manual"] == "customer" and cat["de-supervisor-manual"] == "digitizing"
 
     def test_print_page_has_stamp_placeholders(self, built):
         page = (built / "print" / "reviewer-manual.html").read_text()
@@ -121,9 +132,21 @@ class TestList:
         r = await client.get("/api/help/manuals", headers=auth(cust_supervisor))
         assert len(r.json()["manuals"]) == 4
 
-    async def test_digitizing_portal_is_refused(self, client, seed):
+    async def test_digitizing_supervisor_sees_the_digitizing_manuals(self, client, seed):
         r = await client.get("/api/help/manuals", headers=auth(seed["supervisor"]))
-        assert r.status_code == 403
+        assert r.status_code == 200
+        assert [m["slug"] for m in r.json()["manuals"]] == ["de-supervisor-manual", "indexer-manual", "qa-manual"]
+
+    async def test_indexers_and_qa_see_their_two(self, client, seed):
+        for who in ("indexer", "qa_staff"):
+            r = await client.get("/api/help/manuals", headers=auth(seed[who]))
+            assert [m["slug"] for m in r.json()["manuals"]] == ["indexer-manual", "qa-manual"]
+
+    async def test_portals_never_see_each_others_manuals(self, client, seed, cust_supervisor):
+        r = await client.get("/api/help/manuals", headers=auth(cust_supervisor))
+        assert not any(m["slug"].startswith(("de-", "indexer", "qa")) for m in r.json()["manuals"])
+        r = await client.get("/api/help/manuals", headers=auth(seed["admin"]))
+        assert [m["slug"] for m in r.json()["manuals"]] == ["de-supervisor-manual", "indexer-manual", "qa-manual"]
 
     async def test_not_built_is_503(self, client, seed, monkeypatch, tmp_path):
         monkeypatch.setattr(settings, "manuals_dir", str(tmp_path / "none"))
@@ -174,6 +197,20 @@ class TestPdf:
     async def test_reviewer_cannot_get_supervisor_manual(self, client, seed):
         r = await client.get("/api/help/manuals/supervisor-manual.pdf", headers=auth(seed["qc_agent"]))
         assert r.status_code == 404
+
+    async def test_cross_portal_pdf_is_404(self, client, seed, cust_supervisor):
+        r = await client.get("/api/help/manuals/supervisor-manual.pdf", headers=auth(seed["supervisor"]))
+        assert r.status_code == 404
+        r = await client.get("/api/help/manuals/de-supervisor-manual.pdf", headers=auth(cust_supervisor))
+        assert r.status_code == 404
+
+    async def test_digitizing_pdf_is_stamped_with_their_org(self, client, db: AsyncSession, seed):
+        pypdf = pytest.importorskip("pypdf")
+        pytest.importorskip("weasyprint")
+        r = await client.get("/api/help/manuals/indexer-manual.pdf", headers=auth(seed["indexer"]))
+        assert r.status_code == 200, r.text
+        first = pypdf.PdfReader(io.BytesIO(r.content)).pages[0].extract_text()
+        assert f"Prepared for {seed['de_org'].name}" in first
 
     async def test_unknown_manual_is_404(self, client, seed):
         r = await client.get("/api/help/manuals/nope.pdf", headers=auth(seed["qc_agent"]))

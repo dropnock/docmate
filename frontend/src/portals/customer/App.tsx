@@ -27,7 +27,7 @@ const CustomerLotManager = lazy(() => import("./pages/CustomerLotManager"));
 const LotQcReview = lazy(() => import("./pages/LotQcReview"));
 const CustomerFlaggedRecords = lazy(() => import("./pages/CustomerFlaggedRecords"));
 const CustomerQcBatches = lazy(() => import("./pages/CustomerQcBatches"));
-const Help = lazy(() => import("./pages/Help"));
+const Help = lazy(() => import("@shared/components/HelpPage"));
 
 const { Sider, Content } = Layout;
 const queryClient = createQueryClient();

@@ -1,4 +1,4 @@
-"""Help: the customer manuals (services/help_service.py).
+"""Help: the manuals of both portals (services/help_service.py).
 
 The HTML pages themselves are served without sign-in under
 /api/help/static (mounted in main.py): they hold no customer data. The
@@ -16,7 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.organization import Organization
-from app.models.user import Portal
 from app.services import help_service
 
 router = APIRouter(prefix="/api/help", tags=["help"])
@@ -35,11 +34,6 @@ class ManualList(BaseModel):
     manuals: list[ManualOut]
 
 
-def _customer_only(user) -> None:
-    if user.portal != Portal.customer:
-        raise HTTPException(status_code=403, detail="Manuals are available in the customer portal")
-
-
 def _catalogue():
     try:
         return help_service.catalogue()
@@ -49,7 +43,7 @@ def _catalogue():
 
 @router.get("/manuals", response_model=ManualList)
 async def list_manuals(current_user=Depends(get_current_user)):
-    _customer_only(current_user)
+    """The manuals for the user's portal and role, in menu order."""
     version, _ = _catalogue()
     return ManualList(
         version=version,
@@ -59,7 +53,7 @@ async def list_manuals(current_user=Depends(get_current_user)):
                 html_url=f"/api/help/static/{m.slug}.html",
                 pdf_url=f"/api/help/manuals/{m.slug}.pdf",
             )
-            for m in help_service.manuals_for(current_user.role.value)
+            for m in help_service.manuals_for(current_user.role.value, current_user.portal.value)
         ],
     )
 
@@ -72,9 +66,8 @@ async def download_manual_pdf(
 ):
     """The manual as a PDF prepared for the user's organisation (named on the
     cover and in every page footer). Each download is audited."""
-    _customer_only(current_user)
     version, _ = _catalogue()
-    manual = help_service.get_manual(slug, current_user.role.value)
+    manual = help_service.get_manual(slug, current_user.role.value, current_user.portal.value)
     if manual is None:
         raise HTTPException(status_code=404, detail="Manual not found")
     org = await db.get(Organization, current_user.organization_id) if current_user.organization_id else None

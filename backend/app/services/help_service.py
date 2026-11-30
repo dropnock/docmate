@@ -5,9 +5,12 @@ time in Docker, by hand in local dev — into settings.manuals_dir:
 
     web/<slug>.html, web/assets/, web/images/   served as-is under /api/help/static
     print/<slug>.html                           print layout, rendered to PDF here
-    manuals.json                                the catalogue (slug, title, kind, roles)
+    manuals.json                                the catalogue (slug, title, kind, portal, roles)
 
-PDFs are made on demand with WeasyPrint and carry the downloading customer
+Each manual belongs to one portal (customer or digitizing) and lists the
+roles that may read it; a user sees a manual only when both match.
+
+PDFs are made on demand with WeasyPrint and carry the downloading user's
 organisation's name on the cover and in every page footer, so a copy that
 gets passed around can be traced back to the organisation it was issued to.
 Each download is audited (AuditEntityType.organization / manual_downloaded).
@@ -51,6 +54,7 @@ class Manual:
     title: str
     kind: str
     roles: tuple[str, ...]
+    portal: str = "customer"
 
 
 def manuals_dir() -> Path:
@@ -63,7 +67,8 @@ def manuals_dir() -> Path:
 def _load_catalogue(path: str, mtime: float) -> tuple[str, tuple[Manual, ...]]:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     manuals = tuple(
-        Manual(slug=m["slug"], title=m["title"], kind=m["kind"], roles=tuple(m["roles"]))
+        Manual(slug=m["slug"], title=m["title"], kind=m["kind"], roles=tuple(m["roles"]),
+               portal=m.get("portal", "customer"))
         for m in data["manuals"]
     )
     return data["version"], manuals
@@ -80,13 +85,13 @@ def catalogue() -> tuple[str, tuple[Manual, ...]]:
     return _load_catalogue(str(path), mtime)
 
 
-def manuals_for(role: str) -> list[Manual]:
+def manuals_for(role: str, portal: str) -> list[Manual]:
     _, manuals = catalogue()
-    return [m for m in manuals if role in m.roles]
+    return [m for m in manuals if m.portal == portal and role in m.roles]
 
 
-def get_manual(slug: str, role: str) -> Manual | None:
-    return next((m for m in manuals_for(role) if m.slug == slug), None)
+def get_manual(slug: str, role: str, portal: str) -> Manual | None:
+    return next((m for m in manuals_for(role, portal) if m.slug == slug), None)
 
 
 def _cache_dir() -> Path:

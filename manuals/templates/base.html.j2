@@ -17,6 +17,9 @@
 {% endif %}
 <link rel="stylesheet" href="assets/brand.css">
 <link rel="stylesheet" href="assets/{{ 'print' if mode == 'print' else 'manual' }}.css">
+{#- The running header names this manual's portal (a manual's own brand
+    block in manuals.yaml can change it from brand.yaml's). -#}
+<style>:root { --product-portal: {{ product_portal }}; }</style>
 {% if mode == "web" %}
 {#- Inside the app's Help frame the app header already names the product and
     manual, so the page drops its own top bar. -#}

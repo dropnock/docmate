@@ -138,6 +138,12 @@ def brand_css(brand: dict) -> str:
     )
 
 
+def manual_brand(brand: dict, manual: dict) -> dict:
+    """The brand for one manual: a manual's own `brand:` block in
+    manuals.yaml (portal, footer, support) overrides brand.yaml's."""
+    return {**brand, **(manual.get("brand") or {})}
+
+
 def build(out: Path, version: str) -> list[dict]:
     brand = load_yaml(HERE / "brand" / "brand.yaml")
     catalogue = load_yaml(HERE / "manuals.yaml")["manuals"]
@@ -174,14 +180,16 @@ def build(out: Path, version: str) -> list[dict]:
         check(body, md_path)
         subtitle, body = split_front(body)
         body = wrap_tables(body)
+        mbrand = manual_brand(brand, manual)
         ctx = dict(
-            brand=brand, manual=manual, version=version, logo_file=logo_file,
+            brand=mbrand, manual=manual, product_portal=Markup(json.dumps(f"{mbrand['product']} {mbrand['portal']}")), version=version, logo_file=logo_file,
             subtitle=Markup(subtitle), body=Markup(body), toc=toc_from(body),
             PREPARED_FOR=PREPARED_FOR, ISSUED_ON=ISSUED_ON,
         )
         (web / f"{manual['slug']}.html").write_text(template.render(mode="web", **ctx), encoding="utf-8")
         (printdir / f"{manual['slug']}.html").write_text(template.render(mode="print", **ctx), encoding="utf-8")
-        entries.append({k: manual[k] for k in ("slug", "title", "kind", "roles")})
+        entries.append({**{k: manual[k] for k in ("slug", "title", "kind", "roles")},
+                        "portal": manual.get("portal", "customer")})
 
     (out / "manuals.json").write_text(
         json.dumps({"version": version, "manuals": entries}, indent=2), encoding="utf-8"

@@ -1,23 +1,59 @@
-# The manuals the app offers, in menu order. `roles` are UserRole values
-# (backend/app/models/user.py) allowed to see the manual in Help.
+# The manuals the app offers, in menu order. `portal` is the portal whose
+# Help lists the manual (customer | digitizing); `roles` are the UserRole
+# values (backend/app/models/user.py) allowed to see it there. An optional
+# `brand` block overrides brand/brand.yaml's portal, footer and support
+# lines for that manual.
 manuals:
   - slug: supervisor-manual
     source: content/customer-supervisor-manual.md
     title: Supervisor User Manual
     kind: manual
+    portal: customer
     roles: [customer_supervisor]
   - slug: reviewer-manual
     source: content/customer-reviewer-manual.md
     title: Reviewer User Manual
     kind: manual
+    portal: customer
     roles: [customer_supervisor, customer_qc_agent]
   - slug: supervisor-workbook
     source: content/customer-supervisor-workbook.md
     title: Supervisor Training Workbook
     kind: workbook
+    portal: customer
     roles: [customer_supervisor]
   - slug: reviewer-workbook
     source: content/customer-reviewer-workbook.md
     title: Reviewer Training Workbook
     kind: workbook
+    portal: customer
     roles: [customer_supervisor, customer_qc_agent]
+
+  # ── Digitizing portal ───────────────────────────────────────────────────
+  - slug: de-supervisor-manual
+    source: content/de-supervisor-manual.md
+    title: Supervisor User Manual
+    kind: manual
+    portal: digitizing
+    roles: [de_supervisor, admin]
+    brand: &de_brand
+      portal: Digitizing Portal
+      footer: "DocMate Digitizing Portal"
+      support: "For help, contact your DocMate administrator."
+  - slug: indexer-manual
+    source: content/de-indexer-manual.md
+    title: Indexer User Manual
+    kind: manual
+    portal: digitizing
+    roles: [de_staff, de_supervisor, admin]
+    brand: &de_staff_brand
+      portal: Digitizing Portal
+      footer: "DocMate Digitizing Portal"
+      support: "For help, ask your supervisor."
+  - slug: qa-manual
+    source: content/de-qa-manual.md
+    title: Quality Assurance (QA) User Manual
+    kind: manual
+    portal: digitizing
+    roles: [de_staff, de_supervisor, admin]
+    brand: *de_staff_brand

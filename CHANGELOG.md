@@ -7,6 +7,19 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+### Added
+- **Help in the digitizing portal.** **Help** in the menu opens three new
+  manuals, each downloadable as a PDF stamped with your organisation: the
+  **Supervisor User Manual** for digitization supervisors, and the **Indexer**
+  and **Quality Assurance (QA)** User Manuals for the team, each with a
+  chapter on the role, why accuracy matters and how to get it right first
+  time. Each portal only ever lists its own manuals.
+
+### Fixed
+- **Save review & next in the outgoing inspection moves on.** After saving a
+  sampled record's review, the inspection stayed on the same record instead
+  of opening the next one to review.
+
 ## [0.9.7] - 2026-11-30
 
 ### Added
