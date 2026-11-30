@@ -7,6 +7,8 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-11-30
+
 ### Added
 - **Send a complete batch back to QA.** On Cabinet Assignment, a complete
   batch has a **Send back to QA** button: with a note saying why, every

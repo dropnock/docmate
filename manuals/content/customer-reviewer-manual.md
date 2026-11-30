@@ -177,7 +177,7 @@ Zoom in close to check small or faint handwriting before deciding.
 
 ### The indexed data
 
-The right-hand side shows every field the team entered, laid out like the form they used. A red **\*** marks a required field. You can't change the data here. Your job is to judge it, not correct it: if something is wrong, the record goes back to the team to fix.
+The right-hand side shows every field the team entered, laid out like the form they used. A red **\*** marks a required field. You can't change the data here. Your job is to judge it, not correct it: if something is wrong, the record goes back to the team to fix. A long value wraps onto as many lines as it needs, so you can always read a field in full, and you can select and copy its text.
 
 ---
 
