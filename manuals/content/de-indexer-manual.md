@@ -44,7 +44,7 @@ Your supervisor gives you records in **batches**. You work through a batch one r
 Your record passes through several checks before the customer accepts it:
 
 1. **You** index it.
-2. **A QA reviewer** on your team compares every field with the image and corrects anything that's wrong ([QA manual](qa-manual.html)).
+2. **A QA reviewer** on your team compares every field with the image and corrects anything that's wrong (see the *Quality Assurance (QA) User Manual* in Help).
 3. **Your supervisor** groups finished records into **lots**, draws a random sample from each lot, and inspects every field of the sampled records before releasing the lot to the customer.
 4. **The customer's reviewers** draw their own random sample and check every field again.
 
