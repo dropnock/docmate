@@ -156,3 +156,171 @@ class TestRefresh:
         answers2 = iter(["abc", "0", "250"])
         monkeypatch.setattr("builtins.input", lambda _p: next(answers2))
         assert refresh._prompt_count(1000) == 250
+
+
+# ── Copies are batched under a document type, so they can be assigned ──
+
+from app.models.batch import Batch, BatchStatus  # noqa: E402
+from app.models.document_type import DocumentType  # noqa: E402
+from app.models.lot import Lot, LotRecord, LotStatus  # noqa: E402
+from app.models.lot_inspection import LotInspectionItem  # noqa: E402
+from app.models.shift import ShiftRole, UserProjectAssignment  # noqa: E402
+from app.models.task import Task, TaskStatus, TaskType  # noqa: E402
+from app.services import batch_service, lot_inspection_service  # noqa: E402
+
+CAVEAT = {"type": "object", "properties": {"caveat_number": {"type": "string"}, "estate": {"type": "string"},
+                                           "address": {"type": "string"}}}
+
+
+async def _batched_source(db, seed, w, *, indexed: int, passed: int):
+    """Source records indexed under a 'Caveat' batch in the source project."""
+    doc = DocumentType(project_id=w["source"].id, name="Caveat", json_schema=CAVEAT)
+    db.add(doc)
+    await db.flush()
+    batch = Batch(project_id=w["source"].id, document_type_id=doc.id, name="Src", status=BatchStatus.complete)
+    db.add(batch)
+    await db.flush()
+    rows = [
+        Record(batch_id=batch.id, status=status, current_version=2, file_reference=f"s/{status.value}{i}.png",
+               original_filename=f"{status.value}{i}.png", indexed_data={"caveat_number": str(i)})
+        for status, n in ((RecordStatus.indexed, indexed), (RecordStatus.qa_passed, passed)) for i in range(n)
+    ]
+    db.add_all(rows)
+    await db.commit()
+    return doc, rows
+
+
+async def _copy_and_batch(db, w, rows, *, qa_batch_size=25, fallback=None):
+    mapping, created, unresolved = await refresh._training_doc_types(
+        db, rows, source=w["source"], training=w["training"], fallback=fallback,
+    )
+    copied, failures = await refresh._copy_records(db, rows, target_project=w["training"], cabinet=w["train_cab"])
+    assert failures == []
+    new = list((await db.execute(
+        select(Record).where(Record.id.in_([c["training_record_id"] for c in copied]))
+    )).scalars().all())
+    src_of = {c["training_record_id"]: c["source_record_id"] for c in copied}
+    batches = await refresh._place_in_batches(
+        db, new, {r.id: mapping[src_of[r.id]] for r in new if src_of[r.id] in mapping},
+        training=w["training"], cabinet=w["train_cab"], qa_batch_size=qa_batch_size,
+    )
+    await db.commit()
+    return new, batches, created, unresolved
+
+
+class TestBatching:
+    async def test_copies_get_source_document_type_and_assignable_batches(self, db: AsyncSession, seed, monkeypatch):
+        w = await _world(db, seed)
+        _FakeS3().install(monkeypatch)
+        src_doc, rows = await _batched_source(db, seed, w, indexed=3, passed=2)
+        new, batches, created, unresolved = await _copy_and_batch(db, w, rows)
+
+        # The training project got a copy of the source document type, schema key order kept.
+        assert unresolved == [] and [d.name for d in created] == ["Caveat"]
+        train_doc = created[0]
+        assert train_doc.project_id == w["training"].id and train_doc.id != src_doc.id
+        assert list(train_doc.json_schema["properties"]) == ["caveat_number", "estate", "address"]
+
+        by_status = {b["status"]: b for b in batches}
+        assert set(by_status) == {"qa_review", "complete"}
+        qa_batch = await db.get(Batch, by_status["qa_review"]["batch_id"])
+        assert qa_batch.document_type_id == train_doc.id and qa_batch.cabinet_id == w["train_cab"].id
+        assert qa_batch.project_id == w["training"].id
+        assert len(by_status["qa_review"]["record_ids"]) == 3 and len(by_status["complete"]["record_ids"]) == 2
+        for r in new:
+            await db.refresh(r)
+            assert r.batch_id is not None
+            assert r.status == (RecordStatus.qa_pending if r.id in by_status["qa_review"]["record_ids"]
+                                else RecordStatus.qa_passed)
+        tasks = list((await db.execute(select(Task).where(Task.batch_id == qa_batch.id))).scalars())
+        assert len(tasks) == 3
+        assert all(t.task_type == TaskType.qa and t.status == TaskStatus.pending and t.assigned_to is None
+                   for t in tasks)
+
+        # The supervisor can now assign the QA batch to an agent.
+        db.add(UserProjectAssignment(
+            user_id=seed["qa_staff"].id, project_id=w["training"].id, shift_id=seed["shift"].id,
+            shift_role=ShiftRole.qa, is_active=True,
+        ))
+        await db.flush()
+        _, assigned = await batch_service.assign_qa_agent(
+            db, batch_id=qa_batch.id, agent_id=seed["qa_staff"].id,
+            supervisor_id=seed["supervisor"].id, tenant_id=seed["tenant"].id,
+        )
+        assert assigned == 3
+
+        # qa_passed copies inspect with their document type's fields.
+        lot = Lot(tenant_id=seed["tenant"].id, project_id=w["training"].id, name="T", status=LotStatus.draft)
+        db.add(lot)
+        await db.flush()
+        db.add_all([LotRecord(lot_id=lot.id, record_id=rid) for rid in by_status["complete"]["record_ids"]])
+        await db.flush()
+        inspection = await lot_inspection_service.start_inspection(
+            db, lot_id=lot.id, inspection_level="normal", user_id=seed["supervisor"].id, tenant_id=seed["tenant"].id,
+        )
+        items = (await db.execute(
+            select(LotInspectionItem).where(LotInspectionItem.inspection_id == inspection.id)
+        )).scalars().all()
+        assert items and all(i.document_type_id == train_doc.id for i in items)
+
+    async def test_reuses_training_document_type_of_same_name(self, db: AsyncSession, seed, monkeypatch):
+        w = await _world(db, seed)
+        _FakeS3().install(monkeypatch)
+        existing = DocumentType(project_id=w["training"].id, name="Caveat", json_schema={"type": "object"})
+        db.add(existing)
+        await db.flush()
+        _, rows = await _batched_source(db, seed, w, indexed=1, passed=1)
+        _, batches, created, _ = await _copy_and_batch(db, w, rows)
+        assert created == []
+        for b in batches:
+            assert (await db.get(Batch, b["batch_id"])).document_type_id == existing.id
+
+    async def test_indexed_copies_split_into_qa_batches(self, db: AsyncSession, seed, monkeypatch):
+        w = await _world(db, seed)
+        _FakeS3().install(monkeypatch)
+        _, rows = await _batched_source(db, seed, w, indexed=7, passed=0)
+        _, batches, _, _ = await _copy_and_batch(db, w, rows, qa_batch_size=3)
+        assert [len(b["record_ids"]) for b in batches] == [3, 3, 1]
+        assert all(b["status"] == "qa_review" for b in batches)
+        assert batches[0]["name"].startswith("Training QA — Caveat 1/3")
+
+    async def test_unbatched_source_record_uses_only_doc_type_or_fallback(self, db: AsyncSession, seed, monkeypatch):
+        w = await _world(db, seed)
+        _FakeS3().install(monkeypatch)
+        # The source project has one document type ("Form A"): unbatched records take it.
+        mapping, created, unresolved = await refresh._training_doc_types(
+            db, w["passed"], source=w["source"], training=w["training"], fallback=None, create=False,
+        )
+        assert unresolved == [] and {d.name for d in mapping.values()} == {"Form A"}
+        assert created and created[0].id is None  # preview only: nothing saved
+        assert (await db.execute(select(DocumentType).where(DocumentType.project_id == w["training"].id))).first() is None
+
+        # With a second source document type there is no telling: fallback, or unresolved.
+        db.add(DocumentType(project_id=w["source"].id, name="Other", json_schema={}))
+        await db.flush()
+        _, _, unresolved = await refresh._training_doc_types(
+            db, w["passed"], source=w["source"], training=w["training"], fallback=None, create=False,
+        )
+        assert sorted(unresolved) == sorted(r.id for r in w["passed"])
+        fallback = DocumentType(project_id=w["training"].id, name="Train Type", json_schema={})
+        db.add(fallback)
+        await db.flush()
+        mapping, created, unresolved = await refresh._training_doc_types(
+            db, w["passed"], source=w["source"], training=w["training"], fallback=fallback,
+        )
+        assert unresolved == [] and created == [] and set(mapping.values()) == {fallback}
+
+    async def test_batch_existing_unbatched_copies(self, db: AsyncSession, seed):
+        w = await _world(db, seed)
+        doc = DocumentType(project_id=w["training"].id, name="Caveat", json_schema=CAVEAT)
+        db.add(doc)
+        copies = [Record(cabinet_id=w["train_cab"].id, status=s, current_version=1)
+                  for s in (RecordStatus.indexed, RecordStatus.indexed, RecordStatus.qa_passed)]
+        db.add_all(copies)
+        await db.flush()
+        batches = await refresh._place_in_batches(
+            db, copies, {r.id: doc for r in copies},
+            training=w["training"], cabinet=w["train_cab"], qa_batch_size=25,
+        )
+        assert sorted((b["status"], len(b["record_ids"])) for b in batches) == [("complete", 1), ("qa_review", 2)]
+        assert [r.status for r in copies] == [RecordStatus.qa_pending, RecordStatus.qa_pending, RecordStatus.qa_passed]
