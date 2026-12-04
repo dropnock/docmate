@@ -8,6 +8,11 @@ See `RELEASING.md` for how to cut a release.
 ## [Unreleased]
 
 ### Added
+- **Resubmit a failed lot without waiting for the customer.** The digitizing
+  supervisor's **Resubmit** now works on a lot the customer failed as well as
+  one they've sent for remediation, once its rejected records are back
+  through QA. The lot then goes back to draft for a fresh inspection and
+  release, as before.
 - **Help in the digitizing portal.** **Help** in the menu opens three new
   manuals, each downloadable as a PDF stamped with your organisation: the
   **Supervisor User Manual** for digitization supervisors, and the **Indexer**

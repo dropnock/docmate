@@ -523,9 +523,11 @@ async def resubmit_lot(
     user_id: int,
     tenant_id: int,
 ) -> Lot:
-    """Digitizing supervisor resubmits a lot the customer failed and sent
-    for remediation, once every record the customer rejected is back
-    through QA. The finished round is archived as a LotQcRound, the lot's
+    """Digitizing supervisor resubmits a lot the customer failed, once every
+    record the customer rejected is back through QA. It needn't wait for
+    the customer to send the lot for remediation: decide_lot already
+    routed the rejected records to rework, so a failed lot and one in
+    remediation are resubmitted alike. The finished round is archived as a LotQcRound, the lot's
     live sample/result fields are cleared, records the customer passed go
     back to qa_passed so they can be sampled again, and the lot returns to
     draft with its old outgoing inspection superseded: ISO 2859-1 treats a
@@ -534,8 +536,9 @@ async def resubmit_lot(
     from app.models.lot import LotQcRound
 
     lot = await _get_lot_for_update(db, lot_id, tenant_id)
-    if lot.status != LotStatus.remediation:
-        raise HTTPException(status_code=409, detail="Only a lot in remediation can be resubmitted")
+    if lot.status not in (LotStatus.failed, LotStatus.remediation):
+        raise HTTPException(status_code=409, detail="Only a lot the customer failed can be resubmitted")
+    old_status = lot.status.value
 
     lot_records = list((await db.execute(
         select(LotRecord).where(LotRecord.lot_id == lot_id)
@@ -613,7 +616,7 @@ async def resubmit_lot(
         entity_id=lot.id,
         action=AuditAction.resubmitted,
         performed_by=user_id,
-        old_value={"status": "remediation", "qc_round": old_round},
+        old_value={"status": old_status, "qc_round": old_round},
         new_value={"status": "draft", "qc_round": lot.qc_round},
         metadata={
             "archived_round_id": archived.id,

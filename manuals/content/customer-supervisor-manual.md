@@ -525,7 +525,7 @@ Once you've confirmed a rejection ([Section 10](#reviewing-the-defects-and-confi
 ### What happens next
 
 1. Every record still rejected when you confirmed the decision has already gone back to the digitization team's QA, who correct it. The team sees each defect you confirmed, with its note.
-2. When all of them are fixed, the team **resubmits** the lot. They inspect it again, and it comes back to you as **Released** on its next **QC round**.
+2. When all of them are fixed, the team **resubmits** the lot. They can do this whether or not you've sent it for remediation: sending it tells the team you've finished with the failed round. They inspect it again, and it comes back to you as **Released** on its next **QC round**.
 3. You apply a fresh sample and assign it, exactly as before ([Sections 8–9](#8-applying-the-sample)). Records that passed last time can be sampled again.
 
 A resubmitted lot's **Settings** shows an **Earlier QC rounds** card. It summarises every finished round: its result, inspection level, sample, accuracy, defects and completion date. In the example, LT‑2026‑02 failed round 1 (13 of 40 records, sampled at Normal) with one critical defect, a mistyped registered owner, and is now on round 2 at Tightened.
