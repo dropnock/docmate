@@ -224,7 +224,7 @@ export default function AgentWorkspace({ task, onComplete }: Props) {
       {isMyTask && !isLockedByOther && (
         <Alert type="info" message="Record locked by you — submit to release." banner />
       )}
-      {task.task_type === "indexing" && <RecordFlagBanner recordId={task.record_id} />}
+      {(task.task_type === "indexing" || task.task_type === "qa") && <RecordFlagBanner recordId={task.record_id} />}
       {/* current_version alone can't drive this: the first indexing pass
           already takes a record to version 2, so every QA task would read as
           rework. previously_sent_back is set only when QA or customer QC
@@ -340,6 +340,7 @@ export default function AgentWorkspace({ task, onComplete }: Props) {
                   </Typography.Text>
                 )}
                 <div style={{ display: "flex", gap: 8 }}>
+                  {task.task_type === "qa" && <RecordFlagButton recordId={task.record_id} stage="qa" />}
                   {task.task_type === "indexing" && (
                     <>
                       <RecordFlagButton recordId={task.record_id} />

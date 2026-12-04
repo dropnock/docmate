@@ -24,6 +24,8 @@ export interface RecordFlagListItem extends RecordFlag {
   record_filename: string | null;
   source_identifier: string | null;
   record_status: string;
+  /** The kind of task the raiser was working when they flagged it; null for a supervisor. */
+  stage: "indexing" | "qa" | "qc" | null;
   batch_name: string | null;
   raised_by_name: string;
   closed_by_name: string | null;

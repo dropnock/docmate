@@ -1,13 +1,15 @@
-"""Record flags — an indexer escalates an issue on a record to a supervisor.
+"""Record flags — an indexer or QA reviewer escalates an issue on a record
+to a supervisor.
 
-The indexer working a record raises a flag with a note saying what needs
+The indexer or QA reviewer working a record raises a flag with a note saying what needs
 looking at, can edit that note, and can take the flag down again
 (withdraw). A digitizing supervisor sees every open flag in the project,
 reviews the record and resolves the flag with a note of what was done;
 resolving removes the flag. Nothing here touches the record's status or
 batch — the record stays where it is whatever the outcome — but an indexing
 batch can't be completed (sent on to QA) while one of its records has an
-open flag (batch_service.complete_indexing_batch).
+open flag (batch_service.complete_indexing_batch), and QA can't submit a
+flagged record (task_service._check_not_flagged), so it waits in QA.
 
 Every change is audited against the record, so it shows on its timeline.
 Nothing here commits."""
@@ -212,9 +214,20 @@ async def list_flags(
         .limit(1)
         .scalar_subquery()
     )
+    # The stage the flag was raised at: the kind of task its raiser had
+    # started on the record by then (indexing / qa); none for a supervisor.
+    stage = (
+        select(Task.task_type)
+        .where(Task.record_id == RecordFlag.record_id, Task.assigned_to == RecordFlag.raised_by,
+               Task.started_at <= RecordFlag.raised_at)
+        .order_by(Task.started_at.desc(), Task.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
     stmt = (
         select(RecordFlag, Record.original_filename, Record.source_identifier, Record.status, Batch.name,
-               raiser.full_name, closer.full_name, sharer.full_name, comments, customer_comments, last_portal)
+               raiser.full_name, closer.full_name, sharer.full_name, comments, customer_comments, last_portal,
+               stage)
         .join(Record, Record.id == RecordFlag.record_id)
         .outerjoin(Batch, Batch.id == Record.batch_id)
         .join(raiser, raiser.id == RecordFlag.raised_by)
@@ -269,15 +282,16 @@ async def list_flags(
             "comment_count": comment_count or 0,
             "customer_comment_count": customer_count or 0,
             "last_comment_side": _side(last),
+            "stage": getattr(stage_type, "value", stage_type),
         }
         for flag, filename, source_identifier, record_status, batch_name, raised_name, closed_name, shared_name,
-        comment_count, customer_count, last in (await db.execute(stmt)).all()
+        comment_count, customer_count, last, stage_type in (await db.execute(stmt)).all()
     ]
 
 
 CSV_COLUMNS = [
     ("Flag ID", "id"), ("Record ID", "record_id"), ("Record", "record_filename"),
-    ("Identifier", "source_identifier"), ("Batch", "batch_name"), ("Record status", "record_status"),
+    ("Identifier", "source_identifier"), ("Batch", "batch_name"), ("Stage", "stage"), ("Record status", "record_status"),
     ("Flag status", "status"), ("Issue", "reason"), ("Flagged by", "raised_by_name"),
     ("Flagged at (UTC)", "raised_at"), ("Closed by", "closed_by_name"), ("Closed at (UTC)", "closed_at"),
     ("Resolution", "resolution"), ("Shared with customer (UTC)", "shared_at"), ("Shared by", "shared_by_name"),

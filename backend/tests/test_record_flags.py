@@ -99,6 +99,7 @@ class TestSupervisorReview:
         assert len(flags) == 1
         assert flags[0]["raised_by_name"] == seed["indexer"].full_name
         assert flags[0]["batch_name"] == seed["batch"].name
+        assert flags[0]["stage"] == "indexing"
 
         resp = await client.post(f"/api/flags/{flags[0]['id']}/resolve", json={"resolution": "Use the stamped one"},
                                  headers=_auth(seed["supervisor"]))
@@ -157,3 +158,74 @@ class TestReopening:
         with pytest.raises(HTTPException) as exc:
             await task_service.start_task(db, task_id=task.id, user_id=seed["indexer"].id, tenant_id=seed["tenant"].id)
         assert exc.value.status_code == 409
+
+
+class TestQaFlags:
+    """QA reviewers flag records the same way: the record waits in QA for
+    the supervisor, and the batch can't complete meanwhile."""
+
+    async def _to_qa(self, db, seed):
+        record = seed["record"]
+        await _index(db, seed, await _assign(db, seed, record))
+        await db.refresh(record)
+        record.status = RecordStatus.qa_pending
+        await db.commit()
+        task = await _assign(db, seed, record, user=seed["qa_staff"], task_type=TaskType.qa)
+        await task_service.start_task(db, task_id=task.id, user_id=seed["qa_staff"].id, tenant_id=seed["tenant"].id)
+        await db.commit()
+        return record, task
+
+    async def test_qa_flags_and_cannot_submit_until_resolved(self, db: AsyncSession, seed, client):
+        record, task = await self._to_qa(db, seed)
+        url = f"/api/records/{record.id}/flag"
+        resp = await client.put(url, json={"reason": "Folio unreadable"}, headers=_auth(seed["qa_staff"]))
+        assert resp.status_code == 200, resp.text
+
+        tasks = (await client.get("/api/tasks/mine", headers=_auth(seed["qa_staff"]))).json()
+        assert [t["flagged"] for t in tasks if t["task_type"] == "qa"] == [True]
+
+        flags = (await client.get(f"/api/projects/{seed['project'].id}/flags", headers=_auth(seed["supervisor"]))).json()
+        assert flags[0]["raised_by_name"] == seed["qa_staff"].full_name
+        assert flags[0]["record_status"] == "qa_pending"
+        assert flags[0]["stage"] == "qa"
+
+        with pytest.raises(HTTPException) as exc:
+            await task_service.complete_task(
+                db, task_id=task.id, user_id=seed["qa_staff"].id, tenant_id=seed["tenant"].id,
+                indexed_data={"title": "y"},
+            )
+        assert exc.value.status_code == 409
+        with pytest.raises(HTTPException) as exc:
+            await task_service.fail_task(
+                db, task_id=task.id, user_id=seed["qa_staff"].id, reason="r", tenant_id=seed["tenant"].id,
+            )
+        assert exc.value.status_code == 409
+        await db.refresh(record)
+        assert record.status != RecordStatus.qa_passed
+
+        resp = await client.post(f"/api/flags/{flags[0]['id']}/resolve", json={"resolution": "Folio is 703"},
+                                 headers=_auth(seed["supervisor"]))
+        assert resp.status_code == 200
+        seen = (await client.get(url, headers=_auth(seed["qa_staff"]))).json()
+        assert seen["last_resolved"]["resolution"] == "Folio is 703"
+
+        await task_service.complete_task(
+            db, task_id=task.id, user_id=seed["qa_staff"].id, tenant_id=seed["tenant"].id,
+            indexed_data={"title": "y"},
+        )
+        await db.commit()
+        await db.refresh(record)
+        assert record.status == RecordStatus.qa_passed
+
+    async def test_qa_can_withdraw_their_flag_and_submit(self, db: AsyncSession, seed, client):
+        record, task = await self._to_qa(db, seed)
+        url = f"/api/records/{record.id}/flag"
+        await client.put(url, json={"reason": "check"}, headers=_auth(seed["qa_staff"]))
+        assert (await client.delete(url, headers=_auth(seed["qa_staff"]))).status_code == 200
+        await task_service.complete_task(
+            db, task_id=task.id, user_id=seed["qa_staff"].id, tenant_id=seed["tenant"].id,
+            indexed_data={"title": "y"},
+        )
+        await db.commit()
+        await db.refresh(record)
+        assert record.status == RecordStatus.qa_passed

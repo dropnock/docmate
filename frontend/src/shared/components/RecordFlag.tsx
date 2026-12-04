@@ -17,7 +17,7 @@ function useRecordFlag(recordId: number) {
 }
 
 /** Above the workspace: the open flag's note, or — once a supervisor has
- * dealt with an earlier flag — what they said, so the indexer sees the
+ * dealt with an earlier flag — what they said, so the indexer or QA reviewer sees the
  * answer where they work. */
 export function RecordFlagBanner({ recordId }: { recordId: number }) {
   const { data } = useRecordFlag(recordId);
@@ -51,8 +51,9 @@ export function RecordFlagBanner({ recordId }: { recordId: number }) {
 /** Footer button: flag the record with a note for the supervisor, edit the
  * note, or take the flag down. Flagging doesn't stop the indexer saving or
  * submitting the record; it holds the batch back from Complete Batch until
- * the flag is resolved or withdrawn. */
-export function RecordFlagButton({ recordId }: { recordId: number }) {
+ * the flag is resolved or withdrawn. In QA (stage="qa") the flagged record
+ * itself waits: it can be saved but not submitted until then. */
+export function RecordFlagButton({ recordId, stage = "indexing" }: { recordId: number; stage?: "indexing" | "qa" }) {
   const qc = useQueryClient();
   const { data } = useRecordFlag(recordId);
   const open = data?.open ?? null;
@@ -122,8 +123,9 @@ export function RecordFlagButton({ recordId }: { recordId: number }) {
         destroyOnClose
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-          Say what the supervisor needs to look at. The record stays in your batch, and you can keep working
-          on it; the batch can't be completed until the flag is resolved or removed.
+          {stage === "qa"
+            ? "Say what the supervisor needs to look at. The record stays in your tasks, and you can keep correcting it; it can be submitted once the flag is resolved or removed. Meanwhile, go on with your other records."
+            : "Say what the supervisor needs to look at. The record stays in your batch, and you can keep working on it; the batch can't be completed until the flag is resolved or removed."}
         </Typography.Paragraph>
         <Input.TextArea
           autoFocus

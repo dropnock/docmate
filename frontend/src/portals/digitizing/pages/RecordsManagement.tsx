@@ -122,7 +122,7 @@ function DashboardTab({ projectId }: { projectId: number }) {
       alert: !!data?.batches_blocked_by_flags,
       onClick: toFlags,
       link: "View flagged records →",
-      hint: "Batches in indexing with a flagged record. They can't go on to QA until each flag is resolved or withdrawn.",
+      hint: "Batches in indexing or QA with a flagged record. They can't go on to QA, or complete QA, until each flag is resolved or withdrawn.",
     },
   ];
   const batchTiles: Tile[] = [

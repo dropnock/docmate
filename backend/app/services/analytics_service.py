@@ -526,9 +526,11 @@ async def records_dashboard(
     )
     records_illegible = illegible_q.scalar() or 0
 
-    # Live, like the record counts: batches in indexing now, and those of them
-    # held there by an open flag on one of their records — complete_indexing_batch
-    # won't send such a batch on to QA until the flag is resolved or withdrawn.
+    # Live, like the record counts: batches in indexing now, and the batches
+    # held up by an open flag on one of their records — in indexing,
+    # complete_indexing_batch won't send it on to QA, and in QA review the
+    # flagged record can't be submitted, so the batch can't complete, until
+    # the flag is resolved or withdrawn.
     from app.models.record_flag import FlagStatus, RecordFlag
 
     open_flag = (
@@ -542,7 +544,11 @@ async def records_dashboard(
         select(func.count(Batch.id)).where(*in_indexing)
     )).scalar() or 0
     batches_blocked_by_flags = (await db.execute(
-        select(func.count(Batch.id)).where(*in_indexing, open_flag)
+        select(func.count(Batch.id)).where(
+            Batch.project_id == project_id,
+            Batch.status.in_([BatchStatus.indexing, BatchStatus.qa_review]),
+            open_flag,
+        )
     )).scalar() or 0
     records_flagged = (await db.execute(
         select(func.count(func.distinct(RecordFlag.record_id))).where(

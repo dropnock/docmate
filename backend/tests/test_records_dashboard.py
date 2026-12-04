@@ -1,5 +1,5 @@
 """Records Management dashboard: the live counts of batches in indexing,
-those held there by open flags, and flagged records."""
+those held up by open flags (in indexing or QA review), and flagged records."""
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Batch, BatchStatus, Record, RecordFlag, RecordStatus
@@ -35,13 +35,15 @@ async def test_counts(db: AsyncSession, seed):
         _flag(seed, blocked_recs[1], blocked),          # two flags, still one batch
         _flag(seed, closed_recs[0], blocked, FlagStatus.resolved),  # closed flags don't block
         _flag(seed, closed_recs[1], blocked, FlagStatus.withdrawn),
-        _flag(seed, qa_recs[0], qa),                    # open, but its batch is past indexing
+        _flag(seed, qa_recs[0], qa),                    # QA flagged it: holds the QA batch too
     ])
+    passed, passed_recs = await _batch(db, seed, BatchStatus.complete)
+    db.add(_flag(seed, passed_recs[0], passed))         # a complete batch isn't held up
     await db.flush()
     d = await records_dashboard(db, project_id=seed["project"].id)
     assert d["batches_being_indexed"] == 3
-    assert d["batches_blocked_by_flags"] == 1
-    assert d["records_flagged"] == 3
+    assert d["batches_blocked_by_flags"] == 2
+    assert d["records_flagged"] == 4
 
 
 async def test_live_counts_ignore_the_date_range(db: AsyncSession, seed):

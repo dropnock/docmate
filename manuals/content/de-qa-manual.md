@@ -20,7 +20,7 @@ The examples use a fictitious project, **Acme Land Titles**, for the customer **
 6. [Checking a record](#6-checking-a-record)
 7. [Correcting a record](#7-correcting-a-record)
 8. [Records sent back for another check](#8-records-sent-back-for-another-check)
-9. [When you can't settle a record](#9-when-you-cant-settle-a-record)
+9. [When you can't settle a record: flags](#9-when-you-cant-settle-a-record-flags)
 10. [Signing out](#10-signing-out)
 11. [Troubleshooting](#11-troubleshooting)
 12. [Glossary](#12-glossary)
@@ -55,7 +55,7 @@ Your check is what lets the team hand over lots with confidence. A batch that pa
 - **Check every field of every record against the image.** Not just the fields that look suspicious.
 - **Correct what's wrong in place.** You don't send a record back to the indexer: you fix it, and your correction is saved as a new version of the record.
 - **Change only what the image supports.** The record must say what the card says, not what you think it should say.
-- **Ask when you're unsure** ([Section 9](#9-when-you-cant-settle-a-record)), rather than passing a record you have doubts about.
+- **Ask when you're unsure:** flag the record for your supervisor ([Section 9](#9-when-you-cant-settle-a-record-flags)) rather than passing a record you have doubts about.
 - **Tell your supervisor about patterns.** If one indexer keeps making the same slip, or the same field keeps causing trouble, your supervisor needs to know.
 
 ---
@@ -146,7 +146,7 @@ The record opens with its image on the left and its data on the right.
 - **"Record locked by you — submit to release."** While you have a record open, nobody else can change it.
 - **The left side** shows the image. Scroll the mouse wheel to zoom, drag to move around, and use the toolbar to **Zoom In**, **Zoom Out**, **Fit Page**, **Fit Width** and **Rotate**. A record with several pages has **Previous Page** / **Next Page**.
 - **The right side** shows **Quality Check — Record #** with the record's version, and every field as the indexer entered it. You can change any field.
-- **The buttons at the bottom** are **Save Progress** and **Submit & Complete**.
+- **The buttons at the bottom** are **Flag** ([Section 9](#9-when-you-cant-settle-a-record-flags)), **Save Progress** and **Submit & Complete**.
 
 **Step 1.** Check every field against the image ([Section 2](#2-checking-for-the-highest-accuracy)).
 
@@ -203,20 +203,30 @@ Each field that was wrong is also marked in the form, in red, with the same note
 
 **Step 3.** Click **Submit & Complete**. The corrected record returns to the lot, which your supervisor resubmits to the customer once all its rejected records are back through QA.
 
-If you think the customer's reviewer is mistaken and the record already matches the image, don't change it: ask your supervisor before you submit it ([Section 9](#9-when-you-cant-settle-a-record)).
+If you think the customer's reviewer is mistaken and the record already matches the image, don't change it: flag it for your supervisor instead ([Section 9](#9-when-you-cant-settle-a-record-flags)).
 
 When your supervisor sends a batch back for a second check, the banner shows their note instead, for example *"Customer reports folio errors in this range; please check every folio again."* Pay particular attention to what the note mentions, but check every field.
 
 ---
 
-## 9. When you can't settle a record
+## 9. When you can't settle a record: flags
 
-Sometimes you can't be sure what a record should say: the image is unclear, the card contradicts itself, or a customer's rejection doesn't seem to match the card.
+Sometimes you can't be sure what a record should say: the image is unclear, the card contradicts itself, or a customer's rejection doesn't seem to match the card. **Don't guess, and don't pass the record to get it off your list.** Flag it for your supervisor, the same way indexers do.
 
-- **Don't guess, and don't pass the record to get it off your list.**
-- Click **Save Progress** to keep any changes you've made, then **← Back to tasks**. The record stays in your list.
-- Ask your supervisor, quoting the **record number**. They may ask the indexer, the customer, or check the project's instructions.
-- When you have the answer, open the record again, correct it if needed and click **Submit & Complete**.
+**Step 1.** Click **Flag** at the bottom of the record.
+
+**Step 2.** Say what the supervisor needs to look at, for example *"Folio could be 703 or 708 — the corner is torn"*, and click **Flag**.
+
+The button turns orange and reads **Flagged**, a yellow banner above the record shows your note, and the record is marked **Flagged** in My Tasks.
+
+**While the record is flagged:**
+- It stays in your tasks. You can keep correcting it and click **Save Progress**.
+- You **can't submit it.** **Submit & Complete** says the record is flagged for a supervisor. The rest of its batch can't complete until it's submitted.
+- Go on with your other records: click **← Back to tasks** and start the next one.
+
+**When your supervisor answers,** open the record again. A green banner shows what they decided. Correct the record if needed, then click **Submit & Complete**.
+
+**Changing or removing your flag.** Click **Flagged** to edit the note, or **Remove flag** if you've settled the question yourself. Then you can submit the record.
 
 ---
 
@@ -240,6 +250,7 @@ You're returned to the sign-in page.
 | **"This record is locked by another user"** | Someone else has the record open. Ask your supervisor. |
 | **The image doesn't appear** | Click **← Back to tasks** and open the record again. If it still doesn't load, ask your supervisor. |
 | **My Tasks is empty** | No batches are waiting for you. Your supervisor assigns new ones as indexers complete them. |
+| **Submit & Complete says the record is flagged** | It's waiting for your supervisor ([Section 9](#9-when-you-cant-settle-a-record-flags)). Go on with other records, or remove your flag if you no longer need an answer. |
 | **I passed a record and then noticed a mistake** | Tell your supervisor the record number: they can send it back to QA. |
 
 ---
@@ -258,5 +269,6 @@ You're returned to the sign-in page.
 | **ISO 2859‑1** | The international sampling standard the inspections follow |
 | **Identifier field** | A field the customer finds records by, such as a title number; an error in one is **critical** |
 | **Critical / major / minor** | How serious an error is. One critical error rejects a lot; only a few major or minor errors are allowed |
+| **Flag** | A question about a record for your supervisor. A flagged record can't be submitted until the flag is resolved or removed |
 | **Rework** | A record sent back for correction |
 | **Version** | Each time a record's data is submitted, a numbered version is kept |

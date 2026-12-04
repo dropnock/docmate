@@ -17,8 +17,8 @@ import { useFlagReview } from "@shared/hooks/useFlagReview";
 
 const when = (iso: string | null) => (iso ? dayjs(iso).format("D MMM YYYY, HH:mm") : "—");
 
-/** Supervisor's queue of records indexers have flagged. Review opens the
- * record (image + data) with the indexer's note; resolving records what was
+/** Supervisor's queue of records indexers and QA reviewers have flagged. Review opens the
+ * record (image + data) with the flagger's note; resolving records what was
  * done and removes the flag. The record stays in its batch either way.
  * Open flags can be shared with the customer's supervisors, who can then
  * see the record and discuss it with the team; "Customer commented" and
@@ -93,6 +93,12 @@ export default function FlaggedRecords({ projectId }: { projectId: number }) {
       render: (_, f) => f.record_filename ?? `Record #${f.record_id}`,
     },
     { title: "Batch", dataIndex: "batch_name", render: (v: string | null) => v ?? "—" },
+    {
+      title: "Stage",
+      dataIndex: "stage",
+      render: (v: RecordFlagListItem["stage"]) =>
+        v === "qa" ? <Tag color="purple">QA</Tag> : v === "indexing" ? <Tag>Indexing</Tag> : <Tag>Supervisor</Tag>,
+    },
     { title: "Issue", dataIndex: "reason", render: (v: string) => <Typography.Paragraph style={{ margin: 0, whiteSpace: "pre-wrap" }} ellipsis={{ rows: 2, tooltip: v }}>{v}</Typography.Paragraph> },
     { title: "Flagged by", dataIndex: "raised_by_name" },
     { title: "Flagged", dataIndex: "raised_at", render: when, defaultSortOrder: "descend", sorter: (a, b) => a.raised_at.localeCompare(b.raised_at) },
@@ -164,7 +170,7 @@ export default function FlaggedRecords({ projectId }: { projectId: number }) {
             options={[
               { label: "Open", value: "open" },
               { label: "Resolved", value: "resolved" },
-              { label: "Removed by indexer", value: "withdrawn" },
+              { label: "Removed by staff", value: "withdrawn" },
             ]}
           />
           {status === "open" && (
@@ -265,7 +271,7 @@ export default function FlaggedRecords({ projectId }: { projectId: number }) {
                   showCount
                   value={resolution}
                   onChange={(e) => setResolution(e.target.value)}
-                  placeholder="What was decided or done — the indexer sees this on the record"
+                  placeholder="What was decided or done — whoever flagged it sees this on the record"
                 />
                 <Space wrap>
                   <Button

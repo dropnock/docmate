@@ -42,7 +42,7 @@ You run the digitization team's side of a project. Every record (the scan of one
 5. **Outgoing inspection.** You inspect a random sample of the lot, following the **ISO 2859‑1** sampling standard. A lot that passes can be released.
 6. **Customer QC.** The customer's reviewers check their own random sample. The customer's QC supervisor decides the lot: **passed**, or **failed** and sent back for correction.
 
-Along the way you answer your indexers' questions (**flags**), sometimes with the customer's help, and watch the team's progress and accuracy.
+Along the way you answer your indexers' and QA reviewers' questions (**flags**), sometimes with the customer's help, and watch the team's progress and accuracy.
 
 **Why the inspection matters.** Under ISO 2859‑1, the sample decides the whole lot. An error in an **identifier** field (one the customer finds records by, such as a title number) is **critical**, and one critical error rejects the lot; only a few **major** or **minor** errors are allowed. Your outgoing inspection is your chance to catch a lot that would fail before the customer does.
 
@@ -216,7 +216,7 @@ Time is counted only while someone is actively working on a record, so the avera
 
 ### Dashboard
 
-Tiles show where the project's work stands: what's being indexed now, batches indexed and QA'd, records indexed, remaining and skipped, and lots at each stage. An orange tile needs your attention: **Batches Blocked by Flags**, for example, counts batches indexers can't complete until you answer a flag. Click it to go to the flags.
+Tiles show where the project's work stands: what's being indexed now, batches indexed and QA'd, records indexed, remaining and skipped, and lots at each stage. An orange tile needs your attention: **Batches Blocked by Flags**, for example, counts batches indexers or QA reviewers can't complete until you answer a flag. Click it to go to the flags.
 
 ![The Records Management dashboard](images/de-supervisor/37_rm_dashboard.png)
 
@@ -253,11 +253,11 @@ To send a whole batch back to QA, use **Send back to QA** on Cabinet Assignment 
 
 ## 8. Flagged records
 
-Indexers flag a record when they're unsure what to enter. **Flagged Records** lists them; the batch can't be completed until you resolve each flag (or the indexer removes it).
+Indexers flag a record when they're unsure what to enter, and QA reviewers when they can't settle what a record should say. **Flagged Records** lists them, and the **Stage** column shows which: **Indexing** or **QA**. Until you resolve a flag (or whoever raised it removes it), an indexing batch can't be completed, and a flagged record in QA can't be submitted, so its QA batch can't complete.
 
 ![Flagged Records](images/de-supervisor/42_flagged_records.png)
 
-- The tabs show **Open** flags, **Resolved** ones and those **Removed by indexer**.
+- The tabs show **Open** flags, **Resolved** ones and those **Removed by staff**.
 - **Search** looks in the record name, batch, issue, resolution and discussion.
 - **All flags / Customer commented / Awaiting our reply** narrows the list to flags the customer has written on, or where the customer wrote the latest message and is waiting for you.
 
@@ -437,7 +437,7 @@ When the customer's QC supervisor confirms a lot's result, every record they rej
 
 ## 13. Good practice
 
-- **Answer flags quickly.** An open flag stops the indexer from completing their batch. Watch the **Batches Blocked by Flags** tile.
+- **Answer flags quickly.** An open flag stops the indexer from completing their batch, or the QA reviewer from passing the record. Watch the **Batches Blocked by Flags** tile.
 - **Inspect as the customer would.** Check every field of every sampled record against the image, and mark what you find. A lot you pass with hidden errors will fail at the customer, at greater cost.
 - **Send corrected records back to the person who made the mistake** where you can, so they see what was wrong.
 - **Keep the suggested inspection level** unless you have a good reason; it reflects the customer's recent results.
@@ -466,6 +466,7 @@ You're returned to the sign-in page.
 | **No indexers appear to allocate to** | Choose the shift first; then check on **Staff Assignment** that the shift has people in the **Indexer** column. |
 | **No QA reviewers in the QA agent list** | Choose the shift at the top of Cabinet Assignment, and check the shift's **Quality Assurance** column. |
 | **An indexer can't complete their batch** | A record still needs indexing, or has an open flag. Check **Flagged Records**. |
+| **A QA batch won't complete** | A record still needs checking, or is flagged in QA. Check **Flagged Records**. |
 | **Release to Customer is greyed out** | The lot's latest inspection hasn't passed, or records are still in rework. Hover over it to see which. |
 | **Recall isn't offered** | The customer has already sampled the lot. |
 | **Send back to QA is refused** | The batch's records are in a lot that has gone to the customer, a draft lot is being inspected, or nothing in the batch is QA-passed. |

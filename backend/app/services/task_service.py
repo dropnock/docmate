@@ -164,6 +164,22 @@ async def _check_required_fields(db: AsyncSession, *, task: Task, indexed_data: 
         )
 
 
+async def _check_not_flagged(db: AsyncSession, record: Record) -> None:
+    """A QA reviewer can't pass (or send back) a record they've flagged for
+    a supervisor: it waits in QA until the flag is resolved or withdrawn,
+    as a flagged record holds an indexing batch back from Complete Batch
+    (flag_service). Its QA batch can't complete meanwhile, and it can't be
+    put in a lot, which only takes qa_passed records."""
+    from app.services import flag_service
+
+    if await flag_service.open_flag(db, record.id) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="This record is flagged for a supervisor — it can be submitted once the flag is "
+                   "resolved or removed",
+        )
+
+
 async def complete_task(
     db: AsyncSession,
     *,
@@ -184,6 +200,9 @@ async def complete_task(
 
     record = await db.get(Record, task.record_id)
     status_before_completion = record.status
+
+    if task.task_type == TaskType.qa:
+        await _check_not_flagged(db, record)
 
     if task.task_type in (TaskType.indexing, TaskType.qa):
         # Before anything is mutated, so a 422 leaves the task untouched.
@@ -491,6 +510,9 @@ async def fail_task(
         raise HTTPException(status_code=409, detail="Task is not in progress")
 
     record = await db.get(Record, task.record_id)
+
+    if task.task_type == TaskType.qa:
+        await _check_not_flagged(db, record)
 
     if task.task_type == TaskType.qc:
         # Validated before anything else in this function mutates state, so

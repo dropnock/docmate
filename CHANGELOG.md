@@ -14,6 +14,13 @@ See `RELEASING.md` for how to cut a release.
   and **Quality Assurance (QA)** User Manuals for the team, each with a
   chapter on the role, why accuracy matters and how to get it right first
   time. Each portal only ever lists its own manuals.
+- **QA reviewers can flag records.** The QA workspace has the same **Flag**
+  button as indexing: the reviewer describes the issue, the supervisor
+  answers it in **Flagged Records**, and the reviewer sees the answer on the
+  record. A record flagged in QA can't be submitted until its flag is
+  resolved or removed, so its QA batch waits too. Flagged Records has a new
+  **Stage** column (Indexing / QA, also in the CSV), and **Batches Blocked by
+  Flags** now counts QA batches held up by a flag.
 
 ### Fixed
 - **Save review & next in the outgoing inspection moves on.** After saving a
