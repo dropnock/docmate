@@ -425,9 +425,8 @@ The report shows the plan and the result (accepted or rejected, by class), the e
 When the customer's QC supervisor confirms a lot's result, every record they rejected comes back to your team in a **QC Rework** batch of its own, with the customer's marks on it.
 
 1. **Assign the QC Rework batches to QA** on Cabinet Assignment. The reviewer sees each defect the customer found, and corrects the record.
-2. **The customer sends the lot for remediation**, and its status becomes **Remediation**.
-3. **Resubmit the lot.** Once every rejected record is back through QA, open the lot and click **Resubmit**. The failed QC round is kept on the lot's history, and the lot goes back to draft.
-4. **Inspect it again and release it** ([Sections 10](#10-the-outgoing-inspection) and [11](#11-releasing-recalling-and-the-customers-qc)). The customer samples it again in a new QC round.
+2. **Resubmit the lot.** The lot is **Failed** (or **Remediation**, if the customer has sent it for remediation; you don't need to wait for them to). Once every rejected record is back through QA, open the lot and click **Resubmit**. The failed QC round is kept on the lot's history, and the lot goes back to draft.
+3. **Inspect it again and release it** ([Sections 10](#10-the-outgoing-inspection) and [11](#11-releasing-recalling-and-the-customers-qc)). The customer samples it again in a new QC round.
 
 ![A resubmitted lot on its second QC round, with the first round kept](images/de-supervisor/35_lot_qc_rounds.png)
 
@@ -495,4 +494,4 @@ You're returned to the sign-in page.
 | **Flag** | An indexer's question about a record |
 | **Recall** | Taking a released lot back before the customer samples it |
 | **Remediation** | Correcting the records the customer rejected |
-| **Resubmit** | Sending a remediated lot back to draft for a new inspection and QC round |
+| **Resubmit** | Sending a lot the customer failed back to draft, once its rejected records are corrected, for a new inspection and QC round |

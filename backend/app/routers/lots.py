@@ -199,8 +199,9 @@ async def resubmit_lot(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_roles("de_supervisor", "admin")),
 ):
-    """Put a remediated lot back to draft for re-inspection and re-release,
-    once the records the customer rejected are back through QA."""
+    """Put a lot the customer failed (or sent for remediation) back to draft
+    for re-inspection and re-release, once the records the customer
+    rejected are back through QA."""
     await _get_authorized_lot(db, lot_id, current_user)
     lot = await lot_service.resubmit_lot(
         db, lot_id=lot_id, user_id=current_user.id, tenant_id=current_user._tenant_id,

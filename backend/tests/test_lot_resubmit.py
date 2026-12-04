@@ -124,7 +124,7 @@ class TestResubmit:
         assert exc.value.status_code == 409
         assert "still being reworked" in exc.value.detail
 
-    async def test_only_from_remediation(self, db: AsyncSession, seed):
+    async def test_only_once_the_customer_failed_it(self, db: AsyncSession, seed):
         lot, _ = await _make_lot(db, seed, num_records=2)
         with pytest.raises(HTTPException) as exc:
             await _resubmit(db, seed, lot)
@@ -176,6 +176,26 @@ class TestResubmit:
         assert event.entity_type == AuditEntityType.lot
         assert event.new_value == {"status": "draft", "qc_round": 2}
         assert event.metadata_["archived_round_id"] == archived.id
+
+    async def test_failed_lot_needs_no_remediation_step(self, db: AsyncSession, seed):
+        """The supervisor resubmits straight from failed: the customer's
+        decision already sent the rejected records back to QA."""
+        lot, records = await _make_lot(db, seed, num_records=3)
+        await _inspect_and_release(db, seed, lot)
+        await _customer_qc(db, seed, lot, fail_first=True)
+        assert lot.status == LotStatus.failed
+        with pytest.raises(HTTPException) as exc:
+            await _resubmit(db, seed, lot)
+        assert "still being reworked" in exc.value.detail
+
+        await _finish_rework(db, records)
+        await _resubmit(db, seed, lot)
+        await db.flush()
+        assert lot.status == LotStatus.draft and lot.qc_round == 2
+        (archived,) = (await db.execute(select(LotQcRound).where(LotQcRound.lot_id == lot.id))).scalars().all()
+        assert archived.status == LotStatus.failed
+        event = (await db.execute(select(AuditLog).where(AuditLog.action == AuditAction.resubmitted))).scalar_one()
+        assert event.old_value == {"status": "failed", "qc_round": 1}
 
     async def test_second_round_ignores_first_rounds_marks(self, db: AsyncSession, seed):
         lot, records, _, _ = await _failed_and_remediated(db, seed)

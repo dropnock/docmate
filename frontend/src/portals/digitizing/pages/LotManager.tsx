@@ -118,10 +118,12 @@ export default function LotManager({ projectId }: Props) {
   const latestEffective = [...inspections].reverse().find((i) => i.status !== "cancelled" && i.status !== "superseded");
   const inspectionPassed = latestEffective?.status === "passed";
   const recordsInRework = (lotDetail?.records ?? []).filter((r) => r.status !== "qa_passed").length;
-  // A remediated lot can be resubmitted once nothing is still in rework:
+  // A lot the customer failed (whether or not they've sent it for
+  // remediation) can be resubmitted once nothing is still in rework:
   // records the customer passed stay qc_passed until resubmit resets them.
   const recordsAwaitingRework = (lotDetail?.records ?? [])
     .filter((r) => r.status !== "qa_passed" && r.status !== "qc_passed").length;
+  const canResubmit = lotDetail?.status === "failed" || lotDetail?.status === "remediation";
 
   const startInspectionMutation = useMutation({
     mutationFn: () => startInspection(detailLotId!, levelChoice ?? inspectionList!.suggested_level),
@@ -430,7 +432,7 @@ export default function LotManager({ projectId }: Props) {
                   </Tooltip>
                 </Col>
               )}
-              {lotDetail.status === "remediation" && (
+              {canResubmit && (
                 <Col>
                   <Popconfirm
                     title="Resubmit this lot?"
@@ -463,11 +465,15 @@ export default function LotManager({ projectId }: Props) {
               )}
             </Row>
 
-            {lotDetail.status === "remediation" && recordsAwaitingRework > 0 && (
+            {canResubmit && (
               <Alert
-                type="warning"
+                type={recordsAwaitingRework > 0 ? "warning" : "info"}
                 style={{ marginBottom: 12 }}
-                message={`The customer failed this lot. ${recordsAwaitingRework} rejected record(s) are back with QA; resubmit once they pass.`}
+                message={
+                  recordsAwaitingRework > 0
+                    ? `The customer failed this lot. ${recordsAwaitingRework} rejected record(s) are back with QA; resubmit once they pass.`
+                    : "The customer failed this lot and its rejected records have been corrected. Resubmit it, inspect it again and release it to send it back to the customer."
+                }
               />
             )}
             <LotQcRounds rounds={lotDetail.qc_rounds ?? []} currentRound={lotDetail.qc_round} />
