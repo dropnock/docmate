@@ -229,3 +229,15 @@ class TestQaFlags:
         await db.commit()
         await db.refresh(record)
         assert record.status == RecordStatus.qa_passed
+
+    async def test_stage_without_a_started_task(self, db: AsyncSession, seed, client):
+        """A flag on a task that was never started still reads as its
+        raiser's stage, not as a supervisor's."""
+        record = seed["record"]
+        await _assign(db, seed, record)
+        await client.put(f"/api/records/{record.id}/flag", json={"reason": "torn"}, headers=_auth(seed["indexer"]))
+        await client.put(f"/api/records/{seed['record'].id}/flag", json={"reason": "torn, see volume"},
+                         headers=_auth(seed["supervisor"]))
+        flags = (await client.get(f"/api/projects/{seed['project'].id}/flags", headers=_auth(seed["supervisor"]))).json()
+        assert [f["stage"] for f in flags] == ["indexing"]
+

@@ -214,16 +214,19 @@ async def list_flags(
         .limit(1)
         .scalar_subquery()
     )
-    # The stage the flag was raised at: the kind of task its raiser had
-    # started on the record by then (indexing / qa); none for a supervisor.
-    stage = (
-        select(Task.task_type)
-        .where(Task.record_id == RecordFlag.record_id, Task.assigned_to == RecordFlag.raised_by,
-               Task.started_at <= RecordFlag.raised_at)
-        .order_by(Task.started_at.desc(), Task.id.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
+    # The stage the flag was raised at: the kind of task (indexing / qa) its
+    # raiser had on the record — the one they'd started by then, else their
+    # latest; none for a supervisor, who flags without a task.
+    def _raiser_task(*conds):
+        return (
+            select(Task.task_type)
+            .where(Task.record_id == RecordFlag.record_id, Task.assigned_to == RecordFlag.raised_by, *conds)
+            .order_by(Task.started_at.desc(), Task.id.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+
+    stage = func.coalesce(_raiser_task(Task.started_at <= RecordFlag.raised_at), _raiser_task())
     stmt = (
         select(RecordFlag, Record.original_filename, Record.source_identifier, Record.status, Batch.name,
                raiser.full_name, closer.full_name, sharer.full_name, comments, customer_comments, last_portal,
