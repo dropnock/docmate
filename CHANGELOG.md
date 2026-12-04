@@ -7,6 +7,8 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-04
+
 ### Added
 - **Resubmit a failed lot without waiting for the customer.** The digitizing
   supervisor's **Resubmit** now works on a lot the customer failed as well as
