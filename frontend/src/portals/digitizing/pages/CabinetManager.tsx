@@ -37,10 +37,19 @@ const RECORD_STATUS_LABEL: Record<string, string> = {
 
 const RECORD_STATUS_FILLED = new Set(["indexed", "qa_passed", "qc_passed"]);
 
+interface JsonIngestFile {
+  uid: string;
+  name: string;
+  records?: unknown[];
+  error?: string;
+}
+
 export default function CabinetManager({ projectId }: Props) {
   const qc = useQueryClient();
   const [ingestJsonOpen, setIngestJsonOpen] = useState(false);
-  const [jsonText, setJsonText] = useState("");
+  // JSON files picked for ingest, parsed as they are added so the modal can
+  // show each file's record count (and any parse error) before importing.
+  const [jsonFiles, setJsonFiles] = useState<JsonIngestFile[]>([]);
   const [idField, setIdField] = useState("id");
   const [recordSearch, setRecordSearch] = useState("");
 
@@ -83,7 +92,7 @@ export default function CabinetManager({ projectId }: Props) {
       );
       qc.invalidateQueries({ queryKey: ["cabinet-records", cabinet?.id] });
       setIngestJsonOpen(false);
-      setJsonText("");
+      setJsonFiles([]);
     },
     onError: (e: unknown) => {
       const err = e as { response?: { data?: { detail?: string } } };
@@ -192,17 +201,44 @@ export default function CabinetManager({ projectId }: Props) {
     }
   };
 
-  const handleIngestJson = () => {
-    let parsed: unknown[];
+  const addJsonFile = async (file: File & { uid: string }) => {
+    let entry: JsonIngestFile;
     try {
-      const val = JSON.parse(jsonText);
-      parsed = Array.isArray(val) ? val : [val];
+      const val = JSON.parse(await file.text());
+      entry = { uid: file.uid, name: file.name, records: Array.isArray(val) ? val : [val] };
     } catch {
-      message.error("Invalid JSON — must be an array or a single object");
+      entry = { uid: file.uid, name: file.name, error: "Not valid JSON" };
+    }
+    setJsonFiles((prev) => [...prev.filter((f) => f.uid !== entry.uid), entry]);
+  };
+
+  // All files go up in one request, so the import stays all-or-nothing and
+  // identifiers duplicated across files are caught like any other duplicate.
+  const handleIngestJson = () => {
+    if (!jsonFiles.length) {
+      message.error("Choose at least one JSON file");
       return;
     }
-    ingestJsonMutation.mutate({ records: parsed, idField });
+    const bad = jsonFiles.filter((f) => f.error);
+    if (bad.length) {
+      message.error(`Not valid JSON: ${bad.map((f) => f.name).join(", ")} — remove or fix before importing`);
+      return;
+    }
+    ingestJsonMutation.mutate({ records: jsonFiles.flatMap((f) => f.records ?? []), idField });
   };
+
+  // Record numbers in the server's error messages count across all files in
+  // order, so show each file's range.
+  const jsonFileRanges = (() => {
+    let next = 1;
+    return jsonFiles.map((f) => {
+      const n = f.records?.length ?? 0;
+      const range = n ? (n === 1 ? `record ${next}` : `records ${next}–${next + n - 1}`) : "";
+      next += n;
+      return range;
+    });
+  })();
+  const jsonRecordTotal = jsonFiles.reduce((sum, f) => sum + (f.records?.length ?? 0), 0);
 
   const filteredRecords = records.filter((r) => {
     const q = recordSearch.toLowerCase();
@@ -589,6 +625,8 @@ export default function CabinetManager({ projectId }: Props) {
         open={ingestJsonOpen}
         onCancel={() => setIngestJsonOpen(false)}
         onOk={handleIngestJson}
+        okText="Import"
+        okButtonProps={{ disabled: !jsonFiles.length }}
         confirmLoading={ingestJsonMutation.isPending}
         width={640}
       >
@@ -603,14 +641,67 @@ export default function CabinetManager({ projectId }: Props) {
               placeholder='e.g. "id", "record_number" or "md.title_name"'
             />
           </Form.Item>
-          <Form.Item label="JSON" tooltip={helpTooltip("A JSON array, or a single object. Each item becomes one record.")}>
-            <Input.TextArea
-              rows={12}
-              value={jsonText}
-              onChange={(e) => setJsonText(e.target.value)}
-              placeholder='[{"id": "123", "name": "..."}, ...]'
-              style={{ fontFamily: "monospace" }}
-            />
+          <Form.Item
+            label="JSON files"
+            tooltip={helpTooltip("One or more .json files, each holding a JSON array or a single object. Each item becomes one record. All files are imported together: if any record has a problem, nothing is imported.")}
+          >
+            <Upload.Dragger
+              multiple
+              accept=".json,application/json"
+              showUploadList={false}
+              beforeUpload={(file) => {
+                void addJsonFile(file);
+                return false;
+              }}
+              style={{ padding: 8 }}
+            >
+              <p className="ant-upload-drag-icon" style={{ margin: "4px 0" }}>
+                <UploadCloud size={24} color="#1E40AF" />
+              </p>
+              <p className="ant-upload-text">Drag JSON files here or click to choose</p>
+            </Upload.Dragger>
+            {jsonFiles.length > 0 && (
+              <Table
+                size="small"
+                rowKey="uid"
+                pagination={false}
+                style={{ marginTop: 12 }}
+                dataSource={jsonFiles}
+                scroll={{ y: 240 }}
+                columns={[
+                  { title: "File", dataIndex: "name", ellipsis: true },
+                  {
+                    title: "Records",
+                    width: 200,
+                    render: (_: unknown, f: JsonIngestFile, i: number) =>
+                      f.error ? (
+                        <Tag color="error">{f.error}</Tag>
+                      ) : (
+                        <Typography.Text type="secondary">
+                          {f.records!.length}{jsonFileRanges[i] && ` (${jsonFileRanges[i]})`}
+                        </Typography.Text>
+                      ),
+                  },
+                  {
+                    width: 80,
+                    render: (_: unknown, f: JsonIngestFile) => (
+                      <Button
+                        type="link"
+                        size="small"
+                        onClick={() => setJsonFiles((prev) => prev.filter((x) => x.uid !== f.uid))}
+                      >
+                        Remove
+                      </Button>
+                    ),
+                  },
+                ]}
+                footer={() => (
+                  <Typography.Text strong>
+                    {jsonFiles.length} file(s), {jsonRecordTotal} record(s)
+                  </Typography.Text>
+                )}
+              />
+            )}
           </Form.Item>
         </Form>
       </Modal>
