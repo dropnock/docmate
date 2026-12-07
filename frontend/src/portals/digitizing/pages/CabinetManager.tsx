@@ -232,7 +232,13 @@ export default function CabinetManager({ projectId }: Props) {
     let entry: JsonIngestFile;
     try {
       const val = JSON.parse(await file.text());
-      entry = { uid: file.uid, name: file.name, records: Array.isArray(val) ? val : [val] };
+      // A JSON Schema (the document type's definition) is easily picked by
+      // mistake; imported, it would be one record with no identifier.
+      const isSchema = !Array.isArray(val) && typeof val === "object" && val !== null
+        && ("$schema" in val || (val.type === "object" && typeof val.properties === "object"));
+      entry = isSchema
+        ? { uid: file.uid, name: file.name, error: "This is a JSON Schema, not records" }
+        : { uid: file.uid, name: file.name, records: Array.isArray(val) ? val : [val] };
     } catch {
       entry = { uid: file.uid, name: file.name, error: "Not valid JSON" };
     }
@@ -248,7 +254,7 @@ export default function CabinetManager({ projectId }: Props) {
     }
     const bad = jsonFiles.filter((f) => f.error);
     if (bad.length) {
-      message.error(`Not valid JSON: ${bad.map((f) => f.name).join(", ")} — remove or fix before importing`);
+      message.error(`Can't import ${bad.map((f) => f.name).join(", ")} — remove or fix before importing`);
       return;
     }
     ingestJsonMutation.mutate({ records: jsonFiles.flatMap((f) => f.records ?? []), idField });
