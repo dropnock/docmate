@@ -10,6 +10,7 @@ import api from "@shared/api/client";
 import { useCabinets } from "@shared/hooks/useCabinets";
 import { useDocumentTypes } from "@shared/hooks/useDocumentTypes";
 import { criticalKeys, identifierTree, scalarPaths, withCriticalKeys } from "@shared/schemaIdentifiers";
+import { evaluateIdFormula, lastTermStart, parseIdFormula } from "@shared/idFormula";
 import StatusDot from "@shared/components/StatusDot";
 import HelpTip, { helpTooltip } from "@shared/components/HelpTip";
 import type { CabinetRecord, DocumentType } from "@shared/types";
@@ -139,14 +140,35 @@ export default function CabinetManager({ projectId }: Props) {
     }
     return [...byPath].map(([path, critical]) => ({ path, critical }));
   }, [documentTypes]);
+  // Suggestions complete the field being typed — the part after the last
+  // "+" of a formula — keeping what comes before it.
   const idFieldOptions = useMemo(() => {
-    const critical = ingestFieldPaths.filter((f) => f.critical).map((f) => ({ value: f.path }));
-    const other = ingestFieldPaths.filter((f) => !f.critical).map((f) => ({ value: f.path }));
+    const start = lastTermStart(idField);
+    if (start === null) return [];
+    const prefix = start > 0 ? `${idField.slice(0, start).trimEnd()} ` : "";
+    const typed = idField.slice(start).trim().toLowerCase();
+    const opts = (critical: boolean) => ingestFieldPaths
+      .filter((f) => f.critical === critical && f.path.toLowerCase().includes(typed) && f.path.toLowerCase() !== typed)
+      .map((f) => ({ value: prefix + f.path, label: f.path }));
+    const critical = opts(true);
+    const other = opts(false);
     return [
       ...(critical.length ? [{ label: "Identifier fields", options: critical }] : []),
       ...(other.length ? [{ label: "Other fields", options: other }] : []),
     ];
-  }, [ingestFieldPaths]);
+  }, [ingestFieldPaths, idField]);
+  // What the identifier formula gives for the first record of the chosen files.
+  const idPreview = useMemo(() => {
+    if (!idField.trim()) return null;
+    const parsed = parseIdFormula(idField);
+    if ("error" in parsed) return { error: `Can't read this identifier: ${parsed.error}.` };
+    const first = jsonFiles.find((f) => f.records?.length)?.records?.[0];
+    if (first === undefined) return null;
+    const res = evaluateIdFormula(first, parsed.terms);
+    return "id" in res
+      ? { ok: `First record's identifier: ${res.id}` }
+      : { error: `The first record has no value for ${res.missing.join(", ") || "any part"}.` };
+  }, [idField, jsonFiles]);
   // With exactly one identifier field across the document types, start from it.
   const openIngestJson = () => {
     const critical = ingestFieldPaths.filter((f) => f.critical);
@@ -672,15 +694,17 @@ export default function CabinetManager({ projectId }: Props) {
       >
         <Form layout="vertical">
           <Form.Item
-            label="Identifier field name"
-            tooltip={helpTooltip("The field that holds each record's unique identifier. It must match the record's image filename without its extension (e.g. 1200_340 for 1200_340.pdf), so the image and data become one record. Use a dotted path for a nested field, e.g. md.title_name. Every record must have it, or nothing is imported.")}
+            label="Identifier"
+            tooltip={helpTooltip('The field that holds each record\'s unique identifier, or a formula that builds it. It must match the record\'s image filename without its extension (e.g. 1200_340 for 1200_340.pdf), so the image and data become one record. Use a dotted path for a nested field, e.g. md.title_name. To combine fields, join them and quoted text with +, e.g. volume + "_" + folio. Every record must have every field used, or nothing is imported.')}
+            validateStatus={idPreview && "error" in idPreview ? "warning" : undefined}
+            help={idPreview ? ("error" in idPreview ? idPreview.error : idPreview.ok) : undefined}
           >
             <AutoComplete
               value={idField}
               onChange={setIdField}
               options={idFieldOptions}
-              filterOption={(input, opt) => String((opt as { value?: string } | undefined)?.value ?? "").toLowerCase().includes(input.toLowerCase())}
-              placeholder='e.g. "id", "record_number" or "md.title_name"'
+              filterOption={false}
+              placeholder='e.g. md.title_name, or volume + "_" + folio'
             />
           </Form.Item>
           <Form.Item

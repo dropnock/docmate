@@ -116,18 +116,77 @@ async def get_cabinet_records(
 MAX_LISTED_PROBLEMS = 10
 
 
-def _identifier(item: dict, id_field: str) -> str | None:
-    """The item's identifier at id_field, which may be a dotted path into
-    nested objects ("md.title_name"). None when it's missing or blank, or
-    isn't a plain string/number."""
+IdTerm = tuple[str, str]  # ("field", dotted path) or ("text", literal)
+
+
+def parse_id_expression(expr: str) -> list[IdTerm]:
+    """The identifier formula: one field, or fields and quoted text joined
+    with "+" — `volume + "_" + folio` gives "1200_340". A field is a dotted
+    path into nested objects ("md.title_name"); text is in single or double
+    quotes. Raises ValueError, saying what's wrong, on a malformed formula."""
+    terms: list[IdTerm] = []
+    i, n = 0, len(expr)
+    while True:
+        while i < n and expr[i].isspace():
+            i += 1
+        if i >= n:
+            raise ValueError('a "+" has nothing after it' if terms else "it is empty")
+        if expr[i] in "\"'":
+            end = expr.find(expr[i], i + 1)
+            if end < 0:
+                raise ValueError(f"the text starting {expr[i:i + 12]!r} has no closing quote")
+            terms.append(("text", expr[i + 1:end]))
+            i = end + 1
+        else:
+            start = i
+            while i < n and expr[i] != "+" and expr[i] not in "\"'":
+                i += 1
+            path = expr[start:i].strip()
+            if not path:
+                raise ValueError('two "+" signs have nothing between them')
+            if any(c.isspace() for c in path) or any(not p for p in path.split(".")):
+                raise ValueError(f'"{path}" isn\'t a field name; join fields and text with "+"')
+            terms.append(("field", path))
+        while i < n and expr[i].isspace():
+            i += 1
+        if i >= n:
+            break
+        if expr[i] != "+":
+            raise ValueError(f'expected "+" before {expr[i:i + 12]!r}')
+        i += 1
+    if not any(kind == "field" for kind, _ in terms):
+        raise ValueError("it has no field, so every record would get the same identifier")
+    return terms
+
+
+def _field_value(item: dict, path: str) -> str | None:
+    """The plain string/number at a dotted path, stripped; None when it's
+    missing or blank, or isn't a plain string/number."""
     value = item
-    for part in id_field.split("."):
+    for part in path.split("."):
         if not isinstance(value, dict) or part not in value:
             return None
         value = value[part]
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         return None
     return str(value).strip() or None
+
+
+def _identifier(item: dict, terms: list[IdTerm]) -> tuple[str | None, list[str]]:
+    """The item's identifier and the formula's fields it lacks (identifier
+    None when any is missing)."""
+    out: list[str] = []
+    missing: list[str] = []
+    for kind, val in terms:
+        if kind == "text":
+            out.append(val)
+        elif (v := _field_value(item, val)) is None:
+            missing.append(val)
+        else:
+            out.append(v)
+    if missing:
+        return None, missing
+    return "".join(out).strip() or None, []
 
 
 def _problem_summary(problems: list[str]) -> str:
@@ -157,12 +216,30 @@ async def ingest_json_records(
     id_field = id_field.strip()
     if not id_field:
         raise HTTPException(status_code=422, detail="Identifier field name is required")
+    try:
+        terms = parse_id_expression(id_field)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=f'The identifier "{id_field}" can\'t be read: {e}.')
     if not records_payload:
         raise HTTPException(status_code=422, detail="The JSON holds no records")
     cabinet = await get_cabinet(db, cabinet_id=cabinet_id, tenant_id=tenant_id)
 
-    identifiers = [_identifier(item, id_field) for item in records_payload]
+    results = [_identifier(item, terms) for item in records_payload]
+    identifiers = [ident for ident, _ in results]
     missing = [i + 1 for i, ident in enumerate(identifiers) if ident is None]
+    if missing and len(terms) > 1:
+        # A formula: say which of its fields each record lacks.
+        problems = [
+            f"record {n}: " + (", ".join(results[n - 1][1]) or "all parts blank")
+            for n in missing
+        ]
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f'{len(missing)} of {len(records_payload)} record(s) lack a field of the identifier '
+                f'"{id_field}" ({_problem_summary(problems)}). Nothing imported.'
+            ),
+        )
     if missing:
         shown = ", ".join(str(n) for n in missing[:MAX_LISTED_PROBLEMS])
         more = len(missing) - MAX_LISTED_PROBLEMS

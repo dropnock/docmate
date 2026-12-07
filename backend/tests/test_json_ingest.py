@@ -83,3 +83,37 @@ class TestJsonIngest:
             select(AuditLog.action).where(AuditLog.entity_id == stub.id)
         )).scalars().all()
         assert AuditAction.data_imported in actions
+
+
+class TestIdentifierFormula:
+    async def test_fields_and_text_joined(self, client, db, seed):
+        cabinet = await _cabinet(db, seed)
+        resp = await _ingest(
+            client, seed, cabinet, 'oi.volume + "_" + oi.folio',
+            [{"oi": {"volume": "1200", "folio": 340}}, {"oi": {"volume": " 7 ", "folio": "9"}}],
+        )
+        assert resp.status_code == 201, resp.text
+        assert [r.source_identifier for r in await _records(db, cabinet)] == ["1200_340", "7_9"]
+
+    async def test_single_quotes_and_no_spaces(self, client, db, seed):
+        cabinet = await _cabinet(db, seed)
+        resp = await _ingest(client, seed, cabinet, "a+'-'+b", [{"a": "x", "b": "y"}])
+        assert resp.status_code == 201, resp.text
+        assert [r.source_identifier for r in await _records(db, cabinet)] == ["x-y"]
+
+    async def test_missing_part_named(self, client, db, seed):
+        cabinet = await _cabinet(db, seed)
+        resp = await _ingest(
+            client, seed, cabinet, 'a + "_" + b', [{"a": "1", "b": "2"}, {"a": "3"}],
+        )
+        assert resp.status_code == 422
+        assert "1 of 2 record(s) lack a field" in resp.json()["detail"]
+        assert "record 2: b" in resp.json()["detail"]
+        assert await _records(db, cabinet) == []
+
+    async def test_malformed_formula_rejected(self, client, db, seed):
+        cabinet = await _cabinet(db, seed)
+        for expr in ['a + "_', "a +", "a ++ b", '"x" + "y"', 'a "_" b', "a b"]:
+            resp = await _ingest(client, seed, cabinet, expr, [{"a": "1", "b": "2"}])
+            assert resp.status_code == 422, expr
+            assert "can't be read" in resp.json()["detail"], expr
