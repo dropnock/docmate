@@ -1,6 +1,6 @@
 import {
-  Button, Card, Checkbox, Col, Empty, Form, Input, Modal, Progress, Row, Segmented, Spin,
-  Table, Tabs, Tag, Typography, Upload, message,
+  AutoComplete, Button, Card, Col, Empty, Form, Input, Modal, Progress, Row, Segmented, Spin,
+  Table, Tabs, Tag, Tree, Typography, Upload, message,
 } from "antd";
 import { UploadCloud, Plus, Pencil, Eye, Image as ImageIcon } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
@@ -9,6 +9,7 @@ import type { ColumnType } from "antd/es/table";
 import api from "@shared/api/client";
 import { useCabinets } from "@shared/hooks/useCabinets";
 import { useDocumentTypes } from "@shared/hooks/useDocumentTypes";
+import { criticalKeys, identifierTree, scalarPaths, withCriticalKeys } from "@shared/schemaIdentifiers";
 import StatusDot from "@shared/components/StatusDot";
 import HelpTip, { helpTooltip } from "@shared/components/HelpTip";
 import type { CabinetRecord, DocumentType } from "@shared/types";
@@ -126,6 +127,32 @@ export default function CabinetManager({ projectId }: Props) {
   }, [uploadStats]);
 
   const { data: documentTypes = [], isLoading: dtLoading } = useDocumentTypes(projectId);
+
+  // Identifier suggestions for the JSON ingest: every plain field of the
+  // project's document types, identifier (x-critical) fields first.
+  const ingestFieldPaths = useMemo(() => {
+    const byPath = new Map<string, boolean>();
+    for (const dt of documentTypes) {
+      for (const { path, critical } of scalarPaths(dt.json_schema)) {
+        byPath.set(path, (byPath.get(path) ?? false) || critical);
+      }
+    }
+    return [...byPath].map(([path, critical]) => ({ path, critical }));
+  }, [documentTypes]);
+  const idFieldOptions = useMemo(() => {
+    const critical = ingestFieldPaths.filter((f) => f.critical).map((f) => ({ value: f.path }));
+    const other = ingestFieldPaths.filter((f) => !f.critical).map((f) => ({ value: f.path }));
+    return [
+      ...(critical.length ? [{ label: "Identifier fields", options: critical }] : []),
+      ...(other.length ? [{ label: "Other fields", options: other }] : []),
+    ];
+  }, [ingestFieldPaths]);
+  // With exactly one identifier field across the document types, start from it.
+  const openIngestJson = () => {
+    const critical = ingestFieldPaths.filter((f) => f.critical);
+    if (critical.length === 1 && (idField === "id" || !idField.trim())) setIdField(critical[0].path);
+    setIngestJsonOpen(true);
+  };
 
   const saveDtMutation = useMutation({
     mutationFn: async () => {
@@ -320,7 +347,7 @@ export default function CabinetManager({ projectId }: Props) {
                         />
                       </Col>
                       <Col>
-                        <Button onClick={() => setIngestJsonOpen(true)}>
+                        <Button onClick={openIngestJson}>
                           Ingest JSON
                         </Button>
                       </Col>
@@ -593,26 +620,33 @@ export default function CabinetManager({ projectId }: Props) {
             tooltip="Any error in an identifier field is a critical non-conformity, whatever kind of error it is. Sets x-critical in the schema above."
           >
             {(() => {
-              let schema: { properties?: Record<string, { title?: string; "x-critical"?: boolean }> } | null = null;
+              let schema: unknown = null;
               try { schema = JSON.parse(dtSchemaText); } catch { schema = null; }
-              const props = schema?.properties;
-              if (!props || typeof props !== "object" || !Object.keys(props).length) {
+              const tree = identifierTree(schema);
+              if (!tree.length) {
                 return <Typography.Text type="secondary">Add properties to the schema (as valid JSON) to choose identifier fields.</Typography.Text>;
               }
+              const checked = criticalKeys(schema);
+              // Open the groups that hold a ticked part, so nested identifiers show.
+              const openKeys = tree
+                .filter((n) => n.children?.some((c) => checked.includes(c.key)))
+                .map((n) => n.key);
               return (
-                <Checkbox.Group
-                  value={Object.keys(props).filter((k) => props[k]?.["x-critical"])}
-                  onChange={(keys) => {
-                    // Rewrite only the flags; JSON.stringify keeps key order, so the form's field order is unchanged.
-                    const next = JSON.parse(dtSchemaText);
-                    for (const k of Object.keys(next.properties)) {
-                      if (keys.includes(k)) next.properties[k]["x-critical"] = true;
-                      else delete next.properties[k]["x-critical"];
-                    }
-                    setDtSchemaText(JSON.stringify(next, null, 2));
-                  }}
-                  options={Object.entries(props).map(([k, v]) => ({ label: v?.title || k, value: k }))}
-                />
+                <div style={{ maxHeight: 320, overflow: "auto", border: "1px solid #f0f0f0", borderRadius: 6, padding: 4 }}>
+                  <Tree
+                    checkable
+                    checkStrictly
+                    selectable={false}
+                    treeData={tree}
+                    defaultExpandedKeys={openKeys}
+                    checkedKeys={checked}
+                    onCheck={(keys) => {
+                      const list = (Array.isArray(keys) ? keys : keys.checked).map(String);
+                      // Rewrite only the flags; JSON.stringify keeps key order, so the form's field order is unchanged.
+                      setDtSchemaText(JSON.stringify(withCriticalKeys(schema, list), null, 2));
+                    }}
+                  />
+                </div>
               );
             })()}
           </Form.Item>
@@ -635,9 +669,11 @@ export default function CabinetManager({ projectId }: Props) {
             label="Identifier field name"
             tooltip={helpTooltip("The field that holds each record's unique identifier. It must match the record's image filename without its extension (e.g. 1200_340 for 1200_340.pdf), so the image and data become one record. Use a dotted path for a nested field, e.g. md.title_name. Every record must have it, or nothing is imported.")}
           >
-            <Input
+            <AutoComplete
               value={idField}
-              onChange={(e) => setIdField(e.target.value)}
+              onChange={setIdField}
+              options={idFieldOptions}
+              filterOption={(input, opt) => String((opt as { value?: string } | undefined)?.value ?? "").toLowerCase().includes(input.toLowerCase())}
               placeholder='e.g. "id", "record_number" or "md.title_name"'
             />
           </Form.Item>
