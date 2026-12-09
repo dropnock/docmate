@@ -288,7 +288,7 @@ The customer's supervisors can then see the record and the question in their por
 
 ### Notifications
 
-The **bell** in the header counts new notifications: flags shared with you, messages in a flag's discussion, and flags resolved. Click a notification to open the flag.
+The **bell** in the header counts new notifications: flags shared with you, messages in a flag's discussion, flags resolved, a change to the project's general inspection level, and a lot the customer sampled at another inspection level than yours. Click a notification to open the flag, or the Lots page for an inspection-level notice.
 
 ![Notifications](images/de-supervisor/48_notifications.png)
 
@@ -334,7 +334,9 @@ Before a lot can be released, it must pass your outgoing inspection: a review of
 
 ![Inspect & Release](images/de-supervisor/21_inspect_button.png)
 
-**Step 2.** Choose the **inspection level**: **Normal**, **Tightened** or **Reduced**. Each shows its sample size (*n*) and how many errors of each class it accepts (*Ac*). DocMate marks the **Suggested** level, which follows the ISO 2859‑1 switching rules from the customer's recent lot results; the same level applies to the customer's own sampling of the lot. If you choose another, the choice is recorded on the lot's history.
+**Step 2.** Choose the **inspection level**: **Normal**, **Tightened** or **Reduced**. Each shows its sample size (*n*) and how many errors of each class it accepts (*Ac*). DocMate marks the **Suggested** level, which follows the ISO 2859‑1 switching rules from the customer's recent lot results; the same level applies to the customer's own sampling of the lot, unless their supervisor overrides it for their sample (you're notified, and the Lots page shows both levels, yours → theirs). If you choose another, the choice is recorded on the lot's history.
+
+The sample sizes also depend on the project's **general inspection level** (I, II or III), which your administrator sets with the AQLs in the project's settings (**Projects**, **Edit**). II is the standard; III draws larger samples (a 3,000-record lot: 200 instead of 125), I smaller ones. The level in force is shown above the levels. The customer's supervisors see it but can't change it, and both sides' supervisors are notified when it changes.
 
 **Step 3.** Click **Start inspection**. DocMate draws the random sample.
 

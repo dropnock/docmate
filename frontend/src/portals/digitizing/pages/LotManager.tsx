@@ -217,7 +217,17 @@ export default function LotManager({ projectId }: Props) {
     {
       title: "Inspection level",
       dataIndex: "inspection_level",
-      render: (v: InspectionLevel | null) => <InspectionLevelTag level={v} />,
+      // The level we set; when the customer sampled at another, that one too.
+      render: (v: InspectionLevel | null, row: Lot) =>
+        row.aql_status_snapshot && v && row.aql_status_snapshot !== v ? (
+          <Tooltip title="The customer's supervisor sampled this lot at another level than the one set here">
+            <span>
+              <InspectionLevelTag level={v} /> → <InspectionLevelTag level={row.aql_status_snapshot} />
+            </span>
+          </Tooltip>
+        ) : (
+          <InspectionLevelTag level={v} />
+        ),
     },
     {
       title: "Accuracy",

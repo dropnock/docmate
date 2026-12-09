@@ -30,7 +30,9 @@ class AQLConfigUpdate(BaseModel):
     passes_to_reduce: int | None = None
     failures_to_tighten: int | None = None
     sampling_mode: Literal["iso", "manual"] | None = None
-    # ISO 2859-1 general inspection level (Table 1 column); II by default.
+    # ISO 2859-1 general inspection level (Table 1 column). Read-only here:
+    # the digitizing entity sets it in the project's settings
+    # (PATCH /projects/{id}); sending it is refused.
     general_level: Literal["I", "II", "III"] | None = None
     # Send critical_aql: null for zero tolerance.
     critical_aql: float | None = None

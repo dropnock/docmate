@@ -10,13 +10,15 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.aql import AQLConfig
+from app.models.aql import AQLConfig, GeneralLevel
 from app.models.audit_log import AuditAction, AuditEntityType
+from app.models.notification import NotificationKind
 from app.models.project import Project
-from app.services import aql_service, audit_service
+from app.models.user import User
+from app.services import aql_service, audit_service, notification_service
 
 PROJECT_FIELDS = ("name", "description", "proposed_end_date")
-AQL_FIELDS = ("critical_aql", "major_aql", "minor_aql")
+AQL_FIELDS = ("critical_aql", "major_aql", "minor_aql", "general_level")
 
 
 def _plain(v: Any) -> Any:
@@ -41,6 +43,7 @@ async def log_created(
             "critical_aql": config.critical_aql,
             "major_aql": config.normal_aql,
             "minor_aql": config.minor_aql,
+            "general_level": GeneralLevel(config.general_level or GeneralLevel.II).value,
         },
     )
 
@@ -56,7 +59,9 @@ async def update_project(
 ) -> Project:
     """Apply an edit: one settings_changed event with the project fields that
     changed (old and new), and the AQL changes as aql_service.update_config's
-    own event."""
+    own event. The general inspection level is the digitizing entity's to set
+    (the customer only sees it), so a change to it notifies the project's
+    supervisors on both sides."""
     old_value: dict[str, Any] = {}
     new_value: dict[str, Any] = {}
     for field in PROJECT_FIELDS:
@@ -80,7 +85,19 @@ async def update_project(
             new_value=new_value,
         )
     if aql_updates:
-        await aql_service.update_config(
+        config = await aql_service.get_config(db, project.id)
+        old_level = config.general_level if config else None
+        config = await aql_service.update_config(
             db, project_id=project.id, updates=dict(aql_updates), user_id=user_id, tenant_id=tenant_id,
         )
+        if old_level is not None and config.general_level != old_level:
+            actor = await db.get(User, user_id)
+            await notification_service.notify_project_supervisors(
+                db, project=project, kind=NotificationKind.general_level_changed, actor_id=user_id,
+                message=(
+                    f"{actor.full_name if actor else 'The digitizing team'} changed {project.name}'s general "
+                    f"inspection level from {GeneralLevel(old_level).value} to "
+                    f"{GeneralLevel(config.general_level).value}. It applies to lots inspected from now on."
+                ),
+            )
     return project

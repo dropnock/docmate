@@ -12,7 +12,8 @@ from app.models.audit_log import AuditEntityType, AuditLog
 from app.models.batch import Batch, BatchStatus
 from app.models.cabinet import Cabinet
 from app.models.document_type import DocumentType
-from app.models.aql import AQLStatus, GeneralLevel
+from app.models.aql import AQLStatus, GeneralLevel, SamplingMode
+from app.models.notification import Notification
 from app.models.lot import Lot, LotRecord, LotStatus
 from app.models.lot_inspection import InspectionItemStatus, LotInspectionItem, LotInspectionStatus
 from app.models.organization import Organization, OrgType
@@ -331,6 +332,65 @@ class TestInspectionLevel:
         )
         assert (sampled.sample_size, sampled.acceptance_number) == (8, 0)
         assert sampled.aql_status_snapshot == AQLStatus.reduced
+
+    async def _released(self, db, seed, level="reduced"):
+        lot, _ = await _make_lot(db, seed, num_records=100)
+        inspection = await _start(db, seed, lot, level=level)
+        await _review_all(db, seed, lot, inspection)
+        await _complete(db, seed, lot, inspection)
+        await _release(db, seed, lot)
+        return lot
+
+    async def test_customer_overrides_the_level(self, db: AsyncSession, seed):
+        cust = await _make_customer_supervisor(db, seed["cust_org"].id, seed)
+        lot = await self._released(db, seed, level="reduced")
+        sampled = await lot_service.apply_sample(
+            db, lot_id=lot.id, sample_rate=None, inspection_level="tightened",
+            user_id=cust.id, tenant_id=seed["tenant"].id,
+        )
+        # 100 records, AQL 1.5, level II: tightened is n=20 Ac 0.
+        assert sampled.sample_size == 20
+        assert sampled.aql_status_snapshot == AQLStatus.tightened
+        assert sampled.inspection_level == AQLStatus.reduced  # the DE supervisor's choice is kept
+        row = (await db.execute(
+            select(AuditLog).where(
+                AuditLog.entity_type == AuditEntityType.lot, AuditLog.entity_id == lot.id,
+                AuditLog.new_value["inspection_level_overridden_from"].as_string() == "reduced",
+            )
+        )).scalars().one()
+        assert row.new_value["inspection_level"] == "tightened"
+        notes = (await db.execute(select(Notification))).scalars().all()
+        assert {n.user_id for n in notes} == {seed["supervisor"].id}
+        assert notes[0].kind == "lot_level_overridden"
+        assert "at Tightened inspection instead of Reduced" in notes[0].message
+
+    async def test_same_level_is_no_override(self, db: AsyncSession, seed):
+        lot = await self._released(db, seed, level="reduced")
+        await lot_service.apply_sample(
+            db, lot_id=lot.id, sample_rate=None, inspection_level="reduced",
+            user_id=seed["supervisor"].id, tenant_id=seed["tenant"].id,
+        )
+        assert (await db.execute(select(Notification))).scalars().all() == []
+
+    async def test_unknown_override_rejected(self, db: AsyncSession, seed):
+        lot = await self._released(db, seed)
+        with pytest.raises(HTTPException) as exc:
+            await lot_service.apply_sample(
+                db, lot_id=lot.id, sample_rate=None, inspection_level="strict",
+                user_id=seed["supervisor"].id, tenant_id=seed["tenant"].id,
+            )
+        assert exc.value.status_code == 422
+
+    async def test_override_needs_iso_sampling(self, db: AsyncSession, seed):
+        lot = await self._released(db, seed)
+        seed["aql_config"].sampling_mode = SamplingMode.manual
+        await db.flush()
+        with pytest.raises(HTTPException) as exc:
+            await lot_service.apply_sample(
+                db, lot_id=lot.id, sample_rate=0.1, inspection_level="tightened",
+                user_id=seed["supervisor"].id, tenant_id=seed["tenant"].id,
+            )
+        assert exc.value.status_code == 422
 
 
 class TestGeneralLevel:

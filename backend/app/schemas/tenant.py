@@ -1,4 +1,6 @@
 from datetime import date
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -39,6 +41,9 @@ class ProjectCreate(BaseModel):
     critical_aql: float | None = None
     major_aql: float = 1.5
     minor_aql: float = 4.0
+    # ISO 2859-1 general inspection level (Table 1 column): set by the
+    # digitizing entity only; the customer sees it read-only.
+    general_level: Literal["I", "II", "III"] = "II"
 
 
 class ProjectUpdate(BaseModel):
@@ -49,6 +54,7 @@ class ProjectUpdate(BaseModel):
     critical_aql: float | None = None
     major_aql: float | None = None
     minor_aql: float | None = None
+    general_level: Literal["I", "II", "III"] | None = None
 
 
 class ProjectOut(BaseModel):

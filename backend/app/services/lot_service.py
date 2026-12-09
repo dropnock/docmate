@@ -11,9 +11,14 @@ from app.models.audit_log import AuditAction, AuditEntityType, AuditLog
 from app.models.batch import Batch, BatchStatus, BatchType
 from app.models.document_type import DocumentType
 from app.models.lot import Lot, LotRecord, LotStatus
+from app.models.notification import NotificationKind
+from app.models.project import Project
 from app.models.record import Record, RecordStatus
 from app.models.task import Task, TaskStatus, TaskType
-from app.services import audit_service, aql_service, defect_class_service, lot_inspection_service, review_fields
+from app.models.user import User
+from app.services import (
+    audit_service, aql_service, defect_class_service, lot_inspection_service, notification_service, review_fields,
+)
 
 
 async def _get_lot(db: AsyncSession, lot_id: int, tenant_id: int) -> Lot:
@@ -163,10 +168,25 @@ async def apply_sample(
     sample_rate: float | None,
     user_id: int,
     tenant_id: int,
+    inspection_level: AQLStatus | str | None = None,
 ) -> Lot:
+    """Draw the customer's QC sample of a released lot. Under ISO sampling
+    it's drawn at the lot's inspection level (normal / tightened / reduced) —
+    the one the digitizing supervisor set at the outgoing inspection, unless
+    the customer supervisor overrides it here (inspection_level). An
+    override is recorded on the lot's history and notified to the project's
+    supervisors; Lot.inspection_level keeps the digitizing supervisor's
+    choice and aql_status_snapshot the level actually sampled at."""
     lot = await _get_lot_for_update(db, lot_id, tenant_id)
     if lot.status != LotStatus.released:
         raise HTTPException(status_code=409, detail="Lot must be released before sampling")
+    if inspection_level is not None:
+        try:
+            inspection_level = AQLStatus(inspection_level)
+        except ValueError:
+            raise HTTPException(
+                status_code=422, detail="inspection_level must be one of normal, tightened, reduced",
+            )
 
     config = await aql_service.get_config(db, lot.project_id)
     # No AQLConfig row for the project (shouldn't happen in practice —
@@ -183,7 +203,14 @@ async def apply_sample(
 
     # The level the supervisor set when inspecting the lot; lots inspected
     # before levels were set per lot fall back to the project's suggestion.
-    level = lot.inspection_level or (config.current_status if config else AQLStatus.normal)
+    set_level = lot.inspection_level or (config.current_status if config else AQLStatus.normal)
+    if inspection_level is not None and mode != SamplingMode.iso:
+        raise HTTPException(
+            status_code=422,
+            detail="An inspection level can only be chosen for ISO 2859-1 sampling",
+        )
+    level = inspection_level or set_level
+    overridden = level != set_level
     general_level = config.general_level if config else GeneralLevel.II
 
     acceptance_number: int | None = None
@@ -239,6 +266,7 @@ async def apply_sample(
         new_value={
             "sampling_mode": mode.value,
             "inspection_level": level.value,
+            **({"inspection_level_overridden_from": set_level.value} if overridden else {}),
             "general_level": general_level.value,
             "sample_rate": derived_rate,
             "sample_size": sample_size,
@@ -247,6 +275,17 @@ async def apply_sample(
             "total": total,
         },
     )
+    if overridden:
+        project = await db.get(Project, lot.project_id)
+        actor = await db.get(User, user_id)
+        await notification_service.notify_project_supervisors(
+            db, project=project, kind=NotificationKind.lot_level_overridden, actor_id=user_id,
+            message=(
+                f"{actor.full_name if actor else 'The customer'} sampled lot {lot.name} at "
+                f"{level.value.capitalize()} inspection instead of {set_level.value.capitalize()} "
+                f"({sample_size} of {total} records)."
+            ),
+        )
     return lot
 
 

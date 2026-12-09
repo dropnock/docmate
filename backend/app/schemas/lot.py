@@ -46,6 +46,9 @@ class ApplySampleRequest(BaseModel):
     # be omitted when "iso" (the sample size is computed instead) — see
     # lot_service.apply_sample for the validation rule.
     sample_rate: float | None = None
+    # ISO mode only: the inspection level to sample at, when the customer
+    # supervisor overrides the one the digitizing supervisor set for the lot.
+    inspection_level: Literal["normal", "tightened", "reduced"] | None = None
 
 
 class QcBatchAssignment(BaseModel):

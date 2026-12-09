@@ -124,7 +124,7 @@ async def create_project(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_roles("admin")),
 ):
-    from app.models.aql import AQLConfig
+    from app.models.aql import AQLConfig, GeneralLevel
     from app.services import aql_service, project_service, s3_service
 
     tenant_id = current_user._tenant_id
@@ -160,6 +160,7 @@ async def create_project(
         critical_aql=body.critical_aql,
         normal_aql=body.major_aql,
         minor_aql=body.minor_aql,
+        general_level=GeneralLevel(body.general_level),
     )
     db.add(aql_config)
     await project_service.log_created(

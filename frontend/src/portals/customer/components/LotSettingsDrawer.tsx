@@ -12,25 +12,22 @@ import LotHistory from "@shared/components/LotHistory";
 import LotQcRounds from "@shared/components/LotQcRounds";
 import StatusDot from "@shared/components/StatusDot";
 import InspectionLevelTag from "@shared/components/InspectionLevelTag";
-import type { AQLConfig, ErrorType, FieldResultSummary } from "@shared/types";
+import type { AQLConfig, ErrorType, FieldResultSummary, InspectionLevel } from "@shared/types";
 import {
   AQL_OPTIONS, CRITICAL_AQL_OPTIONS as CRITICAL_OPTIONS, ClassResultsTable, DEFAULT_ERROR_CLASSES, ERROR_TYPES,
-  ERROR_TYPE_LABEL, SEVERITIES, SEVERITY, ZERO_TOLERANCE as ZERO,
+  ERROR_TYPE_LABEL, GENERAL_LEVEL_OPTIONS, SEVERITIES, SEVERITY, ZERO_TOLERANCE as ZERO,
 } from "@shared/components/DefectClasses";
 
 type ConfigForm = Omit<AQLConfig, "critical_aql"> & { critical_aql: number | typeof ZERO };
 
 const toForm = (c: AQLConfig): ConfigForm => ({ ...c, critical_aql: c.critical_aql ?? ZERO });
 const fromForm = (v: Partial<ConfigForm>): Partial<AQLConfig> => {
-  const { critical_aql, normal_aql: _legacy, ...rest } = v;
+  // general_level is the digitizing entity's to set; the API refuses it here.
+  const { critical_aql, normal_aql: _legacy, general_level: _level, ...rest } = v;
   void _legacy;
+  void _level;
   return { ...rest, ...(critical_aql === undefined ? {} : { critical_aql: critical_aql === ZERO ? null : critical_aql }) };
 };
-const GENERAL_LEVEL_OPTIONS = [
-  { value: "I", label: "I (smaller samples)" },
-  { value: "II", label: "II (standard)" },
-  { value: "III", label: "III (larger samples)" },
-];
 
 interface Props {
   lotId: number | undefined;
@@ -56,6 +53,10 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
   const navigate = useNavigate();
   const [configForm] = Form.useForm<ConfigForm>();
   const [manualRate, setManualRate] = useState<number>(10);
+  // The customer supervisor's choice of inspection level for this lot's
+  // sample; null keeps the level the digitizing supervisor set.
+  const [sampleLevel, setSampleLevel] = useState<InspectionLevel | null>(null);
+  useEffect(() => setSampleLevel(null), [lotId]);
 
   const { data: lotDetail } = useQuery({
     queryKey: lotDetailKey(lotId),
@@ -81,13 +82,15 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
   // The level the digitizing supervisor set for this lot; lots inspected
   // before levels were set per lot fall back to the project's suggestion.
   const lotLevel = lotDetail?.inspection_level ?? aqlConfig?.current_status ?? "normal";
+  const chosenLevel: InspectionLevel = sampleLevel ?? lotLevel;
+  const overridden = chosenLevel !== lotLevel;
 
   const classAqls = aqlConfig
     ? { critical: aqlConfig.critical_aql, major: aqlConfig.major_aql, minor: aqlConfig.minor_aql }
     : undefined;
   const { data: preview } = useQuery({
-    queryKey: ["class-plan-preview", totalRecords, classAqls, lotLevel, aqlConfig?.general_level],
-    queryFn: () => getClassPlanPreview(totalRecords, classAqls!, lotLevel, aqlConfig!.general_level),
+    queryKey: ["class-plan-preview", totalRecords, classAqls, chosenLevel, aqlConfig?.general_level],
+    queryFn: () => getClassPlanPreview(totalRecords, classAqls!, chosenLevel, aqlConfig!.general_level),
     enabled: !!lotDetail && notYetSampled && isIso && totalRecords > 0 && !!classAqls,
   });
 
@@ -108,7 +111,8 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
   });
 
   const applySampleMutation = useMutation({
-    mutationFn: (rate?: number) => applySample(lotId as number, rate),
+    mutationFn: ({ rate, level }: { rate?: number; level?: InspectionLevel }) =>
+      applySample(lotId as number, rate, level),
     onSuccess: () => {
       message.success("Sample applied — records selected for QC");
       qc.invalidateQueries({ queryKey: lotDetailKey(lotId) });
@@ -280,11 +284,16 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
                     </Space>
                   </Form.Item>
                   <Form.Item
-                    name="general_level"
                     label="General inspection level"
-                    tooltip="ISO 2859-1 Table 1 column that turns a lot's size into its sample size code letter. II is the standard's default; III draws larger samples (e.g. a 1,000-record lot is code K instead of J), I smaller ones. Applies to lots inspected from now on."
+                    tooltip="ISO 2859-1 Table 1 column that turns a lot's size into its sample size code letter. II is the standard's default; III draws larger samples (e.g. a 1,000-record lot is code K instead of J), I smaller ones. Set by the digitization team in the project's settings; you're notified when it changes."
                   >
-                    <Select options={GENERAL_LEVEL_OPTIONS} style={{ width: 200 }} />
+                    <Typography.Text data-general-level={aqlConfig.general_level}>
+                      <strong>
+                        {GENERAL_LEVEL_OPTIONS.find((o) => o.value === aqlConfig.general_level)?.label
+                          ?? aqlConfig.general_level}
+                      </strong>
+                      <Typography.Text type="secondary"> · set by the digitization team</Typography.Text>
+                    </Typography.Text>
                   </Form.Item>
                   <Row gutter={12}>
                     <Col span={12}>
@@ -319,7 +328,27 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
                   {preview ? (
                     <Descriptions size="small" column={2} bordered>
                       <Descriptions.Item label="Inspection level" span={2}>
-                        <InspectionLevelTag level={lotLevel} />
+                        {isSupervisor ? (
+                          <Space direction="vertical" size={4}>
+                            <Segmented
+                              size="small"
+                              value={chosenLevel}
+                              onChange={(v) => setSampleLevel(v as InspectionLevel)}
+                              options={[
+                                { label: "Normal", value: "normal" },
+                                { label: "Tightened", value: "tightened" },
+                                { label: "Reduced", value: "reduced" },
+                              ]}
+                              data-sample-level
+                            />
+                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                              Set by the digitization team: <InspectionLevelTag level={lotLevel} />
+                              {overridden && " · your choice overrides it for this lot, and the team is notified"}
+                            </Typography.Text>
+                          </Space>
+                        ) : (
+                          <InspectionLevelTag level={lotLevel} />
+                        )}
                       </Descriptions.Item>
                       <Descriptions.Item label="ISO Sample Size" span={2}>{preview.sample_size}</Descriptions.Item>
                     </Descriptions>
@@ -335,7 +364,7 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
                     <Button
                       type="primary"
                       loading={applySampleMutation.isPending}
-                      onClick={() => applySampleMutation.mutate(undefined)}
+                      onClick={() => applySampleMutation.mutate({ level: overridden ? chosenLevel : undefined })}
                     >
                       Apply ISO Sample
                     </Button>
@@ -372,7 +401,7 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
                     <Button
                       type="primary"
                       loading={applySampleMutation.isPending}
-                      onClick={() => applySampleMutation.mutate(manualRate / 100)}
+                      onClick={() => applySampleMutation.mutate({ rate: manualRate / 100 })}
                     >
                       Apply Sample
                     </Button>
@@ -384,6 +413,11 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
                 {lotDetail.aql_status_snapshot && (
                   <Descriptions.Item label="Inspection level" span={2}>
                     <InspectionLevelTag level={lotDetail.aql_status_snapshot} />
+                    {lotDetail.inspection_level && lotDetail.inspection_level !== lotDetail.aql_status_snapshot && (
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {" "}overridden; the digitization team set <InspectionLevelTag level={lotDetail.inspection_level} />
+                      </Typography.Text>
+                    )}
                   </Descriptions.Item>
                 )}
                 <Descriptions.Item label="Sample Rate">

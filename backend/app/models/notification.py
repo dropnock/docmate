@@ -12,6 +12,11 @@ class NotificationKind(str, enum.Enum):
     flag_unshared = "flag_unshared"
     flag_comment = "flag_comment"
     flag_resolved = "flag_resolved"
+    # The project's general inspection level (I / II / III) was changed.
+    general_level_changed = "general_level_changed"
+    # The customer supervisor sampled a lot at another inspection level
+    # (normal / tightened / reduced) than the digitizing supervisor set.
+    lot_level_overridden = "lot_level_overridden"
 
 
 class Notification(Base):

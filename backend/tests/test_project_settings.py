@@ -4,10 +4,12 @@ customer sample that had already started."""
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.aql import AQLConfig
+from app.models.aql import AQLConfig, GeneralLevel
+from app.models.notification import Notification
 from app.models.audit_log import AuditAction, AuditEntityType, AuditLog
 from app.services import lot_inspection_service
 from tests.conftest import token
+from tests.test_aql_router import _make_customer_supervisor
 from tests.test_defect_classes import TestCustomerQc
 from tests.test_lot_inspections import _start, _make_lot
 
@@ -138,3 +140,53 @@ class TestEarlierWorkKeepsItsAqls:
         await qc._review(db, seed, lot, {0: qc._bad("surname", "typo")})
         assert lot.status.value == "passed"
         assert lot.class_plan["minor"]["aql"] == 4.0
+
+
+class TestGeneralLevel:
+    """The general inspection level is the digitizing entity's to set, in the
+    project's settings; the customer supervisor sees it and is notified."""
+
+    async def test_create_with_general_level(self, client, seed, db: AsyncSession):
+        resp = await client.post("/api/projects", headers=_h(seed["admin"]), json={
+            "customer_org_id": seed["cust_org"].id, "name": "Level III", "general_level": "III",
+        })
+        assert resp.status_code == 201, resp.text
+        pid = resp.json()["id"]
+        cfg = (await db.execute(select(AQLConfig).where(AQLConfig.project_id == pid))).scalar_one()
+        assert cfg.general_level == GeneralLevel.III
+        [event] = await _events(db, pid)
+        assert event.new_value["general_level"] == "III"
+
+    async def test_de_supervisor_sets_it_and_customer_is_notified(self, client, seed, db: AsyncSession):
+        cust = await _make_customer_supervisor(db, seed)
+        pid = seed["project"].id
+        resp = await client.patch(f"/api/projects/{pid}", headers=_h(seed["supervisor"]), json={"general_level": "III"})
+        assert resp.status_code == 200, resp.text
+        cfg = seed["aql_config"]
+        await db.refresh(cfg)
+        assert cfg.general_level == GeneralLevel.III
+        [event] = await _events(db, pid)
+        assert (event.old_value, event.new_value) == ({"general_level": "II"}, {"general_level": "III"})
+
+        notes = (await db.execute(select(Notification).where(Notification.project_id == pid))).scalars().all()
+        assert [n.user_id for n in notes] == [cust.id]  # the actor isn't notified
+        assert notes[0].kind == "general_level_changed"
+        assert "from II to III" in notes[0].message
+
+        # Saving the same level again changes nothing and tells no one.
+        resp = await client.patch(f"/api/projects/{pid}", headers=_h(seed["supervisor"]), json={"general_level": "III"})
+        assert resp.status_code == 200
+        assert len((await db.execute(select(Notification))).scalars().all()) == 1
+
+    async def test_customer_cant_change_it(self, client, seed, db: AsyncSession):
+        cust = await _make_customer_supervisor(db, seed)
+        headers = {"Authorization": f"Bearer {token(cust, portal_override='customer')}", "X-Portal": "customer"}
+        resp = await client.patch(
+            f"/api/projects/{seed['project'].id}/aql", json={"general_level": "III"}, headers=headers,
+        )
+        assert resp.status_code == 403
+        await db.refresh(seed["aql_config"])
+        assert seed["aql_config"].general_level == GeneralLevel.II
+        # ...but still sees it.
+        resp = await client.get(f"/api/projects/{seed['project'].id}/aql", headers=headers)
+        assert resp.json()["general_level"] == "II"

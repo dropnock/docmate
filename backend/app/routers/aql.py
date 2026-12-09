@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -54,10 +54,16 @@ async def update_aql_config(
 ):
     project = await db.get(Project, project_id)
     check_project_access(project, current_user)
+    updates = body.model_dump(exclude_unset=True)
+    if "general_level" in updates:
+        raise HTTPException(
+            status_code=403,
+            detail="The general inspection level is set by the digitizing team in the project's settings",
+        )
     config = await aql_service.update_config(
         db,
         project_id=project_id,
-        updates=body.model_dump(exclude_unset=True),
+        updates=updates,
         user_id=current_user.id,
         tenant_id=current_user._tenant_id,
     )

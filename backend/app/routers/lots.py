@@ -224,6 +224,7 @@ async def apply_sample(
         sample_rate=body.sample_rate,
         user_id=current_user.id,
         tenant_id=current_user._tenant_id,
+        inspection_level=body.inspection_level,
     )
     await db.commit()
     return LotOut.model_validate(lot)

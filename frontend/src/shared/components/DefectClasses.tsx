@@ -34,6 +34,13 @@ export const AQL_OPTIONS = AQLS.map((v) => ({ value: v, label: `${v}%` }));
 export const ZERO_TOLERANCE = "zero";
 export const CRITICAL_AQL_OPTIONS = [{ value: ZERO_TOLERANCE, label: "Zero tolerance" }, ...AQL_OPTIONS];
 export const DEFAULT_CLASS_AQLS = { critical: null, major: 1.5, minor: 4.0 } as const;
+/** ISO 2859-1 general inspection levels (Table 1 columns); set per project
+ * by the digitizing entity. */
+export const GENERAL_LEVEL_OPTIONS = [
+  { value: "I", label: "I (smaller samples)" },
+  { value: "II", label: "II (standard)" },
+  { value: "III", label: "III (larger samples)" },
+];
 
 export const DEFAULT_ERROR_CLASSES: ErrorClasses = { missing: "major", typo: "minor", interpretation: "minor" };
 
