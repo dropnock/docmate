@@ -802,13 +802,13 @@ Remove this section before giving the workbook to trainees, or hand it out after
   - D–G: Tightened (passes 1–4).
   - H: **Normal** (5 passes in a row).
   - Lot C's round 2 doesn't count, because only first rounds drive switching.
-- 4.1: The digitization team's supervisor sets it when they inspect the lot before release, normally following DocMate's suggestion.
+- 4.1: The digitization team's supervisor sets it when they inspect the lot before release, normally following DocMate's suggestion. You can override it for your own sample when you apply it.
 - 4.2: Reduced.
 - 4.3: 0.65 %. Zero tolerance means the acceptance number is 0: a single critical defect rejects the lot.
 - 4.4: No. The AQLs are the same at every level; the sample size and acceptance numbers change.
 - 4.5: III draws larger samples. For example, a 1,000-record lot gets code letter K instead of J.
 - 4.6: One.
-- 4.7: Changing them part-way makes lots harder to compare. Both sides also use them: the team for its own inspection, you for customer QC.
+- 4.7: Changing them part-way makes lots harder to compare. Both sides also use them: the team for its own inspection, you for customer QC. The general inspection level is the team's to set, in the project's settings.
 - 4.8: DocMate. The reviewer says what was wrong (Missing, Typo or Interpretation); the class follows from that, the agreement, and whether the field is an identifier.
 
 **Module 5**

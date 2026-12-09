@@ -273,7 +273,7 @@ Every lot is sampled at one of three ISO 2859‑1 **inspection levels**:
 | **Tightened** | Stricter: larger samples and/or fewer defects allowed. Used after rejected lots. |
 | **Reduced** | Smaller samples. Used after a run of accepted lots. |
 
-DocMate works out a **suggested level** for the next lot from your recent QC results (*switching*, see the settings below). The digitization team's supervisor **sets each lot's level** when they inspect it before release, and normally follows the suggestion. Your sample for that lot is then drawn at the same level. You can see each lot's level in the **Inspection level** column of the Lots page and in its **Sample** card.
+DocMate works out a **suggested level** for the next lot from your recent QC results (*switching*, see the settings below). The digitization team's supervisor **sets each lot's level** when they inspect it before release, and normally follows the suggestion. Your sample for that lot is drawn at the same level unless you **override** it when you apply the sample ([Section 8](#8-applying-the-sample)). You can see each lot's level in the **Inspection level** column of the Lots page and in its **Sample** card.
 
 In the example, LT‑2026‑01 was sampled at **Normal** (13 of its 40 records). LT‑2026‑02 then failed its first QC round, so the suggested level became **Tightened**, and the lots released after it were inspected and sampled at Tightened (20 of 40 records).
 
@@ -302,7 +302,7 @@ These settings belong to the **project**, not to one lot. A change applies to ev
 | **Sampling method** | **ISO 2859‑1 (computed):** DocMate works out the sample size and the acceptance numbers from the lot size, the AQLs and the lot's inspection level. **Manual rate:** you choose a percentage of the lot. |
 | **Quality requirement per class (AQL %)** | One AQL for each class: **Critical**, **Major** and **Minor**. Choose from 0.65 %, 1.0 %, 1.5 %, 2.5 %, 4.0 % and 6.5 %; critical can also be **Zero tolerance**. A lower AQL is stricter. The same AQLs apply at every inspection level; the level changes the sample size and acceptance numbers. |
 | **Classification agreement** | For each kind of error (**Missing data**, **Typographic error**, **Interpretation error**), whether it counts as **Major** or **Minor**. Errors in identifier fields are always critical. |
-| **General inspection level** | Which column of ISO 2859‑1's table turns a lot's size into a sample size. **II (standard)** is the default. **III** draws larger samples (for example, a 1,000-record lot gets code letter K instead of J), **I** smaller ones. Applies to lots inspected from now on. |
+| **General inspection level** | Which column of ISO 2859‑1's table turns a lot's size into a sample size. **II (standard)** is the default. **III** draws larger samples (for example, a 1,000-record lot gets code letter K instead of J), **I** smaller ones. Applies to lots inspected from now on. **Shown here only:** the digitization team sets it in the project's settings, and you're notified when it changes ([Section 14](#14-notifications)). |
 | **Passes to reduce** | The number of accepted lots in a row after which the suggested level moves from tightened back to normal, or from normal to reduced |
 | **Failures to tighten** | The number of rejected lots in a row after which the suggested level moves from normal to tightened. Under reduced inspection, a single rejected lot suggests normal again. |
 
@@ -310,7 +310,7 @@ These settings belong to the **project**, not to one lot. A change applies to ev
 
 Hover over the **?** beside a setting for a short explanation. To change the settings, edit the values and click **Save Configuration**. The digitization team's supervisor uses the same AQLs and agreement for their own inspection before release.
 
-> Agree the AQLs, the classification agreement and the general inspection level with the digitization team before the project starts. Changing them part-way makes lots harder to compare. Lots already sampled keep the settings they started with.
+> Agree the AQLs, the classification agreement and the general inspection level with the digitization team before the project starts. If you need a different general inspection level, ask the digitization team to change it. Changing them part-way makes lots harder to compare. Lots already sampled keep the settings they started with.
 
 ---
 
@@ -322,6 +322,7 @@ Applying the sample picks, at random, which records your reviewers will check. D
 
 **Step 2.** In the **Sample** card, check the figures.
 - **ISO projects** show the lot's **inspection level**, the **ISO sample size**, and each class's **AQL**, **acceptance number (Ac)** and **rejection number (Re)**. In the example, LT‑2026‑05 is at **Tightened**, so 20 of its 40 records are sampled. No critical or major defect is allowed (Ac 0), and one minor defect is (Ac 1).
+- To sample this lot at another level, choose **Normal**, **Tightened** or **Reduced** above the figures; they update to match. The level the digitization team set is shown underneath. Your choice applies to this lot only, is recorded on the lot's history, and the digitization team is notified.
 - **Manual-rate projects** show a slider instead. Set the percentage, and the panel tells you roughly how many records that is.
 
 **Step 3.** Click **Apply ISO Sample**. On manual-rate projects, the button is **Apply Sample**.
@@ -607,10 +608,11 @@ You're notified when the digitization team:
 - shares a flagged record with you;
 - posts in a flag's discussion;
 - resolves a shared flag;
-- stops sharing a flag.
+- stops sharing a flag;
+- changes the project's general inspection level.
 
 Click the bell to see your latest notifications. Unread ones are highlighted.
-- Click a notification to go straight to that flag.
+- Click a notification to go straight to that flag, or to the Lots page for an inspection-level change.
 - Click **Mark all read** to clear the count.
 
 ![Notifications](images/supervisor/36_notifications.png)
@@ -792,6 +794,6 @@ Compare versions to see exactly what changed. In the example, the correction cha
 | **Remediation** | Sending a failed lot back to the digitization team to correct the rejected records |
 | **Sample** | The records picked at random from a lot for your reviewers to check |
 | **Submit (a batch)** | A reviewer hands in their reviews of a batch. After that they can't change them. |
-| **Inspection level** | Normal, Tightened or Reduced. Set for each lot by the digitization team's supervisor, usually following the level DocMate suggests from recent lot results. |
+| **Inspection level** | Normal, Tightened or Reduced. Set for each lot by the digitization team's supervisor, usually following the level DocMate suggests from recent lot results; you can override it for a lot when you apply its sample. |
 | **Suggested level** | The inspection level ISO 2859‑1's switching rules recommend for the next lot |
 | **Version** | A saved copy of a record's data, made whenever the data is indexed or corrected |

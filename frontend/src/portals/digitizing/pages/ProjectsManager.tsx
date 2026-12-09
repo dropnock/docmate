@@ -12,7 +12,7 @@ import { useProjects } from "@shared/hooks/useProjects";
 import StatusDot from "@shared/components/StatusDot";
 import { aqlConfigKey, getAqlConfig, projectHistoryKey } from "@shared/api/aql";
 import {
-  AQL_OPTIONS, CRITICAL_AQL_OPTIONS, DEFAULT_CLASS_AQLS, ZERO_TOLERANCE,
+  AQL_OPTIONS, CRITICAL_AQL_OPTIONS, DEFAULT_CLASS_AQLS, GENERAL_LEVEL_OPTIONS, ZERO_TOLERANCE,
 } from "@shared/components/DefectClasses";
 import type { Project, Organization } from "@shared/types";
 import ProjectHistory from "../components/ProjectHistory";
@@ -38,7 +38,8 @@ function toBody(values: Record<string, unknown>) {
   };
 }
 
-/** Critical / major / minor AQL pickers, shared by the create and edit forms. */
+/** Critical / major / minor AQL pickers and the general inspection level,
+ * shared by the create and edit forms. */
 function AqlFields() {
   return (
     <>
@@ -66,6 +67,14 @@ function AqlFields() {
           </Form.Item>
         </Col>
       </Row>
+      <Form.Item
+        name="general_level"
+        label="General inspection level"
+        rules={[{ required: true }]}
+        tooltip="ISO 2859-1 Table 1 column that turns a lot's size into its sample size code letter. II is the standard's default; III draws larger samples (a 3,000-record lot is code L, n=200, instead of K, n=125), I smaller ones. Applies to lots inspected from now on. The customer's supervisors see it and are notified when it changes."
+      >
+        <Select options={GENERAL_LEVEL_OPTIONS} style={{ width: 200 }} data-aql-select="general-level" />
+      </Form.Item>
     </>
   );
 }
@@ -74,6 +83,7 @@ const CREATE_DEFAULTS = {
   critical_aql: ZERO_TOLERANCE,
   major_aql: DEFAULT_CLASS_AQLS.major,
   minor_aql: DEFAULT_CLASS_AQLS.minor,
+  general_level: "II",
 };
 
 export default function ProjectsManager({ onOpen }: Props) {
@@ -148,6 +158,7 @@ export default function ProjectsManager({ onOpen }: Props) {
         critical_aql: cfg.critical_aql ?? ZERO_TOLERANCE,
         major_aql: cfg.major_aql,
         minor_aql: cfg.minor_aql,
+        general_level: cfg.general_level ?? "II",
       });
     } catch {
       message.error("Could not load the project's AQLs");

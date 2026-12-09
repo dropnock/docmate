@@ -9,9 +9,11 @@ import {
   type AppNotification,
 } from "@shared/api/notifications";
 
-/** Where a notification leads: the Flagged Records page of its project,
- * opened on the flag when there is one. Both portals use the same path. */
+/** Where a notification leads: inspection-level notices to the Lots page;
+ * flag notices to the Flagged Records page of their project, opened on the
+ * flag when there is one. Both portals use the same paths. */
 function linkFor(n: AppNotification): string | null {
+  if (n.kind === "general_level_changed" || n.kind === "lot_level_overridden") return "/lots";
   if (!n.project_id) return null;
   const params = new URLSearchParams({ project: String(n.project_id) });
   if (n.flag_id) params.set("flag", String(n.flag_id));

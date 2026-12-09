@@ -37,8 +37,13 @@ export function reassignQcBatch(batchId: number, agentId: number) {
 /** sampleRate is only meaningful when the project's AQLConfig.sampling_mode
  * is "manual" — omit it entirely in "iso" mode, the backend computes the
  * size itself and 422s if a rate is supplied. */
-export function applySample(lotId: number, sampleRate?: number) {
-  return api.post<Lot>(`/lots/${lotId}/sample`, { sample_rate: sampleRate ?? null });
+/** inspectionLevel (ISO sampling only) overrides the level the digitizing
+ * supervisor set for the lot. */
+export function applySample(lotId: number, sampleRate?: number, inspectionLevel?: InspectionLevel) {
+  return api.post<Lot>(`/lots/${lotId}/sample`, {
+    sample_rate: sampleRate ?? null,
+    ...(inspectionLevel ? { inspection_level: inspectionLevel } : {}),
+  });
 }
 
 export function createQcBatches(
