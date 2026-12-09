@@ -15,7 +15,7 @@ from app.schemas.lot import (
     LotQcRoundOut,
     OverrideMarkRequest,
     QcFieldResultsOut,
-    RecallLotRequest,
+    CancelLotRequest, RecallLotRequest,
     RecordOutcomeRequest,
     RemoveLotRecordsRequest,
     ReviewInspectionItemRequest,
@@ -34,7 +34,7 @@ async def _get_authorized_lot(db: AsyncSession, lot_id: int, current_user) -> Lo
     nor its draft state leaks."""
     lot = await lot_service._get_lot(db, lot_id, current_user._tenant_id)
     check_project_access(await db.get(Project, lot.project_id), current_user)
-    if current_user.portal == Portal.customer and lot.status == LotStatus.draft:
+    if current_user.portal == Portal.customer and lot.status in (LotStatus.draft, LotStatus.cancelled):
         raise HTTPException(status_code=404, detail="Lot not found")
     return lot
 
@@ -170,6 +170,24 @@ async def recall_lot(
     to draft and needs a fresh outgoing inspection before release."""
     await _get_authorized_lot(db, lot_id, current_user)
     lot = await lot_service.recall_lot(
+        db, lot_id=lot_id, reason=body.reason,
+        user_id=current_user.id, tenant_id=current_user._tenant_id,
+    )
+    await db.commit()
+    return LotOut.model_validate(lot)
+
+
+@router.post("/{lot_id}/cancel")
+async def cancel_lot(
+    lot_id: int,
+    body: CancelLotRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_roles("de_supervisor", "admin")),
+):
+    """Call off a lot that hasn't gone into the customer's QC (draft, or
+    released and not yet sampled). Its records are freed for other lots."""
+    await _get_authorized_lot(db, lot_id, current_user)
+    lot = await lot_service.cancel_lot(
         db, lot_id=lot_id, reason=body.reason,
         user_id=current_user.id, tenant_id=current_user._tenant_id,
     )

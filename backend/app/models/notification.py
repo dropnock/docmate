@@ -12,6 +12,8 @@ class NotificationKind(str, enum.Enum):
     flag_unshared = "flag_unshared"
     flag_comment = "flag_comment"
     flag_resolved = "flag_resolved"
+    # A released lot the customer hadn't sampled was cancelled.
+    lot_cancelled = "lot_cancelled"
     # The project's general inspection level (I / II / III) was changed.
     general_level_changed = "general_level_changed"
     # The customer supervisor sampled a lot at another inspection level

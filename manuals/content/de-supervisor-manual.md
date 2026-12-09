@@ -404,6 +404,16 @@ If you need a released lot back (wrong records went in, say), you can **recall**
 
 The lot goes back to draft and disappears from the customer's portal. Its passed inspection no longer counts, so it must be inspected again before it's released. The reason is kept on the lot's history, which the customer sees once the lot is released again.
 
+### Cancelling a lot
+
+If a lot shouldn't go to the customer at all (it was made by mistake, or its records belong in another lot), you can **cancel** it. You can cancel a draft lot, or a released lot the customer hasn't sampled yet. Once the customer has sampled a lot, it can't be cancelled.
+
+**Step 1.** Open the lot with **View** and click **Cancel lot**.
+
+**Step 2.** Give the reason and click **Cancel lot**.
+
+The lot's status becomes **Cancelled** and its records leave it, so you can put them into another lot. An inspection in progress is cancelled. Records the inspection sent back for correction carry on through rework as usual. If the lot had been released, it disappears from the customer's portal and their supervisors are notified. The lot stays in the list; its history shows the reason and which records it held. Cancelling can't be undone.
+
 ### Following the customer's QC
 
 The lot's status tells you where the customer's check stands (**QC In Progress**, **Awaiting customer decision**, then **Passed** or **Failed**). Open a lot with **View** to see its records (and which were sampled), its inspections, earlier QC rounds and its **Lot history**: every event on the lot, from creation to the customer's decision.

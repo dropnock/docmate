@@ -25,6 +25,7 @@ const ACTION_COLOR: Record<string, string> = {
   flag_resolved: "success",
   recalled: "warning",
   lot_records_removed: "warning",
+  lot_cancelled: "error",
   resubmitted: "processing",
   data_imported: "blue",
   record_held: "orange",

@@ -123,7 +123,8 @@ async def list_lots(
     handed over (or was recalled), so it doesn't exist as far as they know."""
     stmt = select(Lot).where(Lot.project_id == project_id, Lot.tenant_id == tenant_id)
     if exclude_drafts:
-        stmt = stmt.where(Lot.status != LotStatus.draft)
+        # A cancelled lot never reached the customer's QC either.
+        stmt = stmt.where(Lot.status.not_in([LotStatus.draft, LotStatus.cancelled]))
     result = await db.execute(stmt.order_by(Lot.created_at.desc()))
     return list(result.scalars().all())
 
@@ -492,6 +493,78 @@ async def recall_lot(
             "superseded_inspection_id": superseded.id if superseded else None,
         },
     )
+    return lot
+
+
+async def cancel_lot(
+    db: AsyncSession,
+    *,
+    lot_id: int,
+    reason: str,
+    user_id: int,
+    tenant_id: int,
+) -> Lot:
+    """Digitizing supervisor calls a lot off before the customer's QC: a
+    draft lot, or a released one the customer hasn't sampled yet. An
+    inspection in progress is cancelled and a passed one superseded; the
+    lot's records leave it (their ids are kept on the audit event), so they
+    can go into another lot. The records themselves are untouched — any
+    sent back by the inspection carry on through rework. The lot stays,
+    as cancelled, for its history. When it had been released, the customer
+    loses sight of it and their supervisors are notified."""
+    from app.models.lot_inspection import LotInspection, LotInspectionStatus
+
+    lot = await _get_lot_for_update(db, lot_id, tenant_id)
+    was_released = lot.status == LotStatus.released
+    if not (lot.status == LotStatus.draft or (was_released and lot.sample_size is None)):
+        raise HTTPException(
+            status_code=409,
+            detail="Only a draft lot, or a released lot the customer hasn't sampled yet, can be cancelled",
+        )
+
+    in_progress = list((await db.execute(
+        select(LotInspection).where(
+            LotInspection.lot_id == lot.id, LotInspection.status == LotInspectionStatus.in_progress,
+        )
+    )).scalars().all())
+    for inspection in in_progress:
+        await lot_inspection_service.cancel_inspection(
+            db, lot_id=lot.id, inspection_id=inspection.id, user_id=user_id, tenant_id=tenant_id,
+        )
+    superseded = await lot_inspection_service.supersede_passed(db, lot)
+
+    rows = list((await db.execute(select(LotRecord).where(LotRecord.lot_id == lot.id))).scalars().all())
+    for lr in rows:
+        await db.delete(lr)
+    old_status = lot.status
+    lot.status = LotStatus.cancelled
+    await db.flush()
+    await audit_service.write_event(
+        db,
+        tenant_id=tenant_id,
+        entity_type=AuditEntityType.lot,
+        entity_id=lot.id,
+        action=AuditAction.lot_cancelled,
+        performed_by=user_id,
+        old_value={"status": old_status.value, "record_count": len(rows)},
+        new_value={"status": "cancelled", "record_count": 0},
+        metadata={
+            "reason": reason,
+            "record_ids": sorted(lr.record_id for lr in rows),
+            "cancelled_inspection_ids": [i.id for i in in_progress],
+            "superseded_inspection_id": superseded.id if superseded else None,
+        },
+    )
+    if was_released:
+        project = await db.get(Project, lot.project_id)
+        actor = await db.get(User, user_id)
+        await notification_service.notify_project_supervisors(
+            db, project=project, kind=NotificationKind.lot_cancelled, actor_id=user_id,
+            message=(
+                f"{actor.full_name if actor else 'The digitization team'} cancelled lot {lot.name} "
+                f"before your QC: {reason}"
+            ),
+        )
     return lot
 
 

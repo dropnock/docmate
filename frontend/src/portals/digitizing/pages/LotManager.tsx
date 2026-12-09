@@ -8,7 +8,7 @@ import type { ColumnType } from "antd/es/table";
 import api from "@shared/api/client";
 import { formatApiError } from "@shared/api/errors";
 import {
-  listInspections, lotHistoryKey, lotInspectionsKey, recallLot, removeLotRecords, resubmitLot, startInspection,
+  cancelLot, listInspections, lotHistoryKey, lotInspectionsKey, recallLot, removeLotRecords, resubmitLot, startInspection,
 } from "@shared/api/lots";
 import { useCabinets } from "@shared/hooks/useCabinets";
 import LotHistory from "@shared/components/LotHistory";
@@ -35,6 +35,7 @@ const LOT_STATUS_LABEL: Record<string, string> = {
   passed: "Passed",
   failed: "Failed",
   remediation: "Remediation",
+  cancelled: "Cancelled",
 };
 
 const LOT_STATUS_FILLED = new Set(["passed"]);
@@ -61,6 +62,8 @@ export default function LotManager({ projectId }: Props) {
   const [customerQcLotId, setCustomerQcLotId] = useState<number | null>(null);
   const [recallOpen, setRecallOpen] = useState(false);
   const [recallReason, setRecallReason] = useState("");
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
   const [removeSelection, setRemoveSelection] = useState<number[]>([]);
 
   const { data: lots = [], isLoading: lotLoading } = useQuery<Lot[]>({
@@ -183,6 +186,18 @@ export default function LotManager({ projectId }: Props) {
       invalidateLot();
     },
     onError: (err: unknown) => message.error(formatApiError(err, "Failed to recall lot")),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: () => cancelLot(detailLotId!, cancelReason.trim()),
+    onSuccess: () => {
+      message.success("Lot cancelled — its records can go into another lot");
+      setCancelOpen(false);
+      setCancelReason("");
+      invalidateLot();
+      qc.invalidateQueries({ queryKey: ["cabinet-records"] });
+    },
+    onError: (err: unknown) => message.error(formatApiError(err, "Failed to cancel lot")),
   });
 
   const resubmitMutation = useMutation({
@@ -473,6 +488,15 @@ export default function LotManager({ projectId }: Props) {
                   </Tooltip>
                 </Col>
               )}
+              {(lotDetail.status === "draft" || (lotDetail.status === "released" && lotDetail.sample_size === null)) && (
+                <Col>
+                  <Tooltip title="Call this lot off; its records can go into another lot">
+                    <Button danger size="small" onClick={() => setCancelOpen(true)} data-cancel-lot>
+                      Cancel lot
+                    </Button>
+                  </Tooltip>
+                </Col>
+              )}
             </Row>
 
             {canResubmit && (
@@ -484,6 +508,13 @@ export default function LotManager({ projectId }: Props) {
                     ? `The customer failed this lot. ${recordsAwaitingRework} rejected record(s) are back with QA; resubmit once they pass.`
                     : "The customer failed this lot and its rejected records have been corrected. Resubmit it, inspect it again and release it to send it back to the customer."
                 }
+              />
+            )}
+            {lotDetail.status === "cancelled" && (
+              <Alert
+                type="warning"
+                style={{ marginBottom: 12 }}
+                message="This lot was cancelled. Its records were freed for other lots; the lot history below shows why, and which records it held."
               />
             )}
             <LotQcRounds rounds={lotDetail.qc_rounds ?? []} currentRound={lotDetail.qc_round} />
@@ -708,6 +739,35 @@ export default function LotManager({ projectId }: Props) {
               maxLength={1024}
               value={recallReason}
               onChange={(e) => setRecallReason(e.target.value)}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="Cancel lot"
+        open={!!detailLotId && cancelOpen}
+        onCancel={() => setCancelOpen(false)}
+        okText="Cancel lot"
+        cancelText="Keep lot"
+        okButtonProps={{ danger: true, disabled: !cancelReason.trim(), loading: cancelMutation.isPending }}
+        onOk={() => cancelMutation.mutate()}
+        destroyOnClose
+      >
+        <Typography.Paragraph>
+          The lot is called off and its records leave it, so they can go into another lot. An inspection in
+          progress is cancelled. Records sent back for correction carry on through rework as usual.
+          {lotDetail?.status === "released" &&
+            " The lot disappears from the customer portal, and the customer's supervisors are notified."}
+          {" "}This can't be undone.
+        </Typography.Paragraph>
+        <Form layout="vertical">
+          <Form.Item label="Reason" required extra="Kept on the lot's history, with the records it held.">
+            <Input.TextArea
+              rows={3}
+              maxLength={1024}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
             />
           </Form.Item>
         </Form>

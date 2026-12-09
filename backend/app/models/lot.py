@@ -19,6 +19,9 @@ class LotStatus(str, enum.Enum):
     passed = "passed"
     failed = "failed"
     remediation = "remediation"
+    # Called off by the digitizing supervisor before the customer's QC
+    # (lot_service.cancel_lot); its records were freed for other lots.
+    cancelled = "cancelled"
 
 
 class Lot(Base, TimestampMixin):

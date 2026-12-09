@@ -126,6 +126,11 @@ class RecallLotRequest(BaseModel):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)]
 
 
+class CancelLotRequest(BaseModel):
+    """Why the lot is being cancelled. Recorded on the lot's history."""
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)]
+
+
 class RemoveLotRecordsRequest(BaseModel):
     record_ids: list[int] = Field(min_length=1)
 

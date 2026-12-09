@@ -124,6 +124,12 @@ export function getLotHistory(lotId: number) {
 
 /** Digitizing supervisor takes back a released, not-yet-sampled lot. It
  * returns to draft and needs a fresh outgoing inspection. */
+/** Calls off a lot that hasn't gone into the customer's QC; its records
+ * are freed for other lots. */
+export function cancelLot(lotId: number, reason: string) {
+  return api.post<Lot>(`/lots/${lotId}/cancel`, { reason }).then((r) => r.data);
+}
+
 export function recallLot(lotId: number, reason: string) {
   return api.post<Lot>(`/lots/${lotId}/recall`, { reason }).then((r) => r.data);
 }

@@ -2,7 +2,7 @@ import api from "@shared/api/client";
 
 export type NotificationKind =
   | "flag_shared" | "flag_unshared" | "flag_comment" | "flag_resolved"
-  | "general_level_changed" | "lot_level_overridden";
+  | "general_level_changed" | "lot_level_overridden" | "lot_cancelled";
 
 export interface AppNotification {
   id: number;

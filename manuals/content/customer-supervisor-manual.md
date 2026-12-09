@@ -609,7 +609,8 @@ You're notified when the digitization team:
 - posts in a flag's discussion;
 - resolves a shared flag;
 - stops sharing a flag;
-- changes the project's general inspection level.
+- changes the project's general inspection level;
+- cancels a lot it had released to you before you sampled it (the lot then disappears from your Lots page).
 
 Click the bell to see your latest notifications. Unread ones are highlighted.
 - Click a notification to go straight to that flag, or to the Lots page for an inspection-level change.

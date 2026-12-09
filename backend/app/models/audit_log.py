@@ -43,6 +43,7 @@ class AuditAction(str, enum.Enum):
     flag_resolved = "flag_resolved"
     recalled = "recalled"
     lot_records_removed = "lot_records_removed"
+    lot_cancelled = "lot_cancelled"
     resubmitted = "resubmitted"
     data_imported = "data_imported"
     record_held = "record_held"
