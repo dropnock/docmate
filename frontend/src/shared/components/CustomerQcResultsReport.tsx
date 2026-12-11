@@ -199,7 +199,7 @@ function Report({ report, audience }: { report: CustomerQcResults; audience: Rep
                         {d.severity ? ` (${SEVERITY[d.severity].label.toLowerCase()})` : ""}
                         {d.note && <span style={muted}> “{d.note}”</span>}
                         {d.changed_by_customer_supervisor && (
-                          <span style={muted}> · set by the customer's QC supervisor</span>
+                          <span style={muted}> · set by {customer ? "the" : "the customer's"} QC supervisor</span>
                         )}
                       </div>
                     ))
