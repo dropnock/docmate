@@ -14,6 +14,12 @@ customer supervisor's correction where they made one). Which records went
 back for rework is read from the decision's audit event (decide_lot's
 records_sent_for_rework), so it holds for manual-rate lots too and doesn't
 drift as reworked records change status.
+
+Fields the customer's QC reviewers corrected while reviewing
+(qc_edit_service) are counted and listed with their value before and after
+and the mark that counts on the field — whether the QC supervisor still
+failed it. The customer QC supervisor sees the same report, with their own
+reviewers' names (include_names); the digitizing team doesn't get names.
 """
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -26,7 +32,8 @@ from app.models.lot import Lot, LotQcRound, LotRecord, LotStatus
 from app.models.qc_field_result import QcFieldResult, QcFieldStatus
 from app.models.record import Record
 from app.models.task import Task
-from app.services import defect_class_service, lot_service, review_fields
+from app.models.user import User
+from app.services import defect_class_service, lot_service, qc_edit_service, review_fields
 
 DECIDED = (LotStatus.passed, LotStatus.failed, LotStatus.remediation)
 
@@ -58,7 +65,9 @@ async def _sent_back(db: AsyncSession, lot: Lot, round_no: int) -> set[int] | No
     return None
 
 
-async def build(db: AsyncSession, *, lot_id: int, tenant_id: int, qc_round: int | None = None) -> dict:
+async def build(
+    db: AsyncSession, *, lot_id: int, tenant_id: int, qc_round: int | None = None, include_names: bool = False,
+) -> dict:
     lot = await lot_service._get_lot(db, lot_id, tenant_id)
     archived = await _archived(db, lot)
     rounds = sorted([*archived, *([lot.qc_round] if lot.status in DECIDED else [])])
@@ -93,8 +102,15 @@ async def build(db: AsyncSession, *, lot_id: int, tenant_id: int, qc_round: int 
         .order_by(QcFieldResult.record_id, QcFieldResult.id)
     )).all()
     defects: dict[int, list[dict]] = {}
+    effective_by_field: dict[tuple[int, str], dict] = {}
+    schema_by_record: dict[int, dict | None] = {}
     for m, schema in marks:
         status, error_type, severity = defect_class_service.effective(m)
+        schema_by_record.setdefault(m.record_id, schema)
+        effective_by_field[(m.record_id, m.field_key)] = {
+            "status": _value(status), "severity": _value(severity),
+            "changed_by_customer_supervisor": m.override_status is not None,
+        }
         if status != QcFieldStatus.defective.value:
             continue
         et = _value(error_type)
@@ -125,6 +141,47 @@ async def build(db: AsyncSession, *, lot_id: int, tenant_id: int, qc_round: int 
             "defects": defects.get(rid, []),
         })
 
+    # The QC reviewers' corrections to the data in this round.
+    edits_by_record = await qc_edit_service.edits_for_records(
+        db, lot=lot, record_ids=sampled_ids, qc_round=round_no,
+    )
+    editor_ids = {e.edited_by for es in edits_by_record.values() for e in es}
+    editors = {
+        u.id: u.full_name for u in (await db.execute(select(User).where(User.id.in_(editor_ids or {-1})))).scalars()
+    } if include_names else {}
+    no_schema = [rid for rid in edits_by_record if rid not in schema_by_record]
+    if no_schema:
+        rows = (await db.execute(
+            select(Record.id, DocumentType.json_schema)
+            .join(Batch, Batch.id == Record.batch_id)
+            .join(DocumentType, DocumentType.id == Batch.document_type_id)
+            .where(Record.id.in_(no_schema))
+        )).all()
+        for rid, schema in rows:
+            schema_by_record.setdefault(rid, schema)
+    edits = []
+    for rid in sorted(edits_by_record):
+        r = records.get(rid)
+        for e in edits_by_record[rid]:
+            mark = effective_by_field.get((rid, e.field_key))
+            edits.append({
+                "record_id": rid,
+                "source_identifier": r.source_identifier if r else None,
+                "field_key": e.field_key,
+                "label": review_fields.label_for(schema_by_record.get(rid), e.field_key),
+                "value_before": e.value_before,
+                "value_after": e.value_after,
+                "edited_by": editors.get(e.edited_by),
+                "edited_at": e.updated_at or e.created_at,
+                # The mark that counts on the field (None without field marks:
+                # a manual-rate lot, or a field whose key the data no longer has).
+                "result": mark["status"] if mark else None,
+                "severity": mark["severity"] if mark else None,
+                "failed_by_customer_supervisor": bool(
+                    mark and mark["changed_by_customer_supervisor"] and mark["status"] == QcFieldStatus.defective.value
+                ),
+            })
+
     return {
         "lot_id": lot.id,
         "lot_name": lot.name,
@@ -147,4 +204,8 @@ async def build(db: AsyncSession, *, lot_id: int, tenant_id: int, qc_round: int 
         "non_critical_defect_total": tab["non_critical_defect_total"],
         "fields": tab["fields"],
         "records": out_records,
+        "edited_field_count": len(edits),
+        "edited_failed_count": sum(1 for e in edits if e["result"] == QcFieldStatus.defective.value),
+        "edited_record_count": len(edits_by_record),
+        "edits": edits,
     }

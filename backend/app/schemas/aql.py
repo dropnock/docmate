@@ -21,6 +21,9 @@ class AQLConfigOut(BaseModel):
     major_aql: float
     minor_aql: float
     error_classes: dict[str, str]
+    # Whether customer QC reviewers may correct a record's data while
+    # reviewing it (qc_edit_service); set by the digitizing entity.
+    qc_agents_can_edit: bool = False
 
 
 class AQLConfigUpdate(BaseModel):
@@ -39,3 +42,5 @@ class AQLConfigUpdate(BaseModel):
     major_aql: float | None = None
     minor_aql: float | None = None
     error_classes: dict[str, Literal["major", "minor"]] | None = None
+    # Read-only here like general_level: set in the project's settings.
+    qc_agents_can_edit: bool | None = None

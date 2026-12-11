@@ -338,6 +338,8 @@ Before a lot can be released, it must pass your outgoing inspection: a review of
 
 The sample sizes also depend on the project's **general inspection level** (I, II or III), which your administrator sets with the AQLs in the project's settings (**Projects**, **Edit**). II is the standard; III draws larger samples (a 3,000-record lot: 200 instead of 125), I smaller ones. The level in force is shown above the levels. The customer's supervisors see it but can't change it, and both sides' supervisors are notified when it changes.
 
+The same settings hold **Customer QC reviewers may correct data** (off by default). When it's on, the customer's QC reviewers can correct a record's data while reviewing it: each correction is saved as a new version of the record, recorded in its history under the reviewer's name, shown to the customer's QC supervisor, and listed in the customer QC results. Both sides' supervisors are notified when it changes.
+
 **Step 3.** Click **Start inspection**. DocMate draws the random sample.
 
 ![A draft lot ready to inspect](images/de-supervisor/22_lot_draft.png)
@@ -426,7 +428,7 @@ When the customer has decided a lot, **Customer QC results** on the lot shows th
 
 ![Customer QC results](images/de-supervisor/33_customer_qc_button.png)
 
-The report shows the plan and the result (accepted or rejected, by class), the errors per field, and every record sent back with what was wrong, as the customer's QC supervisor left them. Earlier rounds of a resubmitted lot can be chosen at the top. **Print / Save as PDF** prints it.
+The report shows the plan and the result (accepted or rejected, by class), the errors per field, and every record sent back with what was wrong, as the customer's QC supervisor left them. If the customer's reviewers may correct data, it also gives the number of **fields corrected by QC reviewers** and lists each correction (record, field, value before and after, and whether the customer's supervisor still ruled the field non-conforming). Corrections stay in the record's data and are in its history. Earlier rounds of a resubmitted lot can be chosen at the top. **Print / Save as PDF** prints it.
 
 ![The customer's QC results for a failed lot](images/de-supervisor/34_customer_qc_results.png)
 

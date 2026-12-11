@@ -35,6 +35,7 @@ const ACTION_COLOR: Record<string, string> = {
   flag_comment_added: "gold",
   qc_mark_overridden: "gold",
   qc_lot_decided: "processing",
+  qc_field_edited: "geekblue",
 };
 
 function EventDetail({ event }: { event: AuditEvent }) {
@@ -42,6 +43,11 @@ function EventDetail({ event }: { event: AuditEvent }) {
     <Descriptions size="small" column={1}>
       {event.actor_name && <Descriptions.Item label="By">{event.actor_name}</Descriptions.Item>}
       <Descriptions.Item label="At">{dayjs(event.performed_at).format("YYYY-MM-DD HH:mm:ss")}</Descriptions.Item>
+      {event.old_value && (
+        <Descriptions.Item label="Old">
+          <pre style={{ margin: 0, fontSize: 11 }}>{JSON.stringify(event.old_value, null, 2)}</pre>
+        </Descriptions.Item>
+      )}
       {event.new_value && (
         <Descriptions.Item label="New">
           <pre style={{ margin: 0, fontSize: 11 }}>{JSON.stringify(event.new_value, null, 2)}</pre>

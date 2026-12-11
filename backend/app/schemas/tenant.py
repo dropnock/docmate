@@ -44,6 +44,9 @@ class ProjectCreate(BaseModel):
     # ISO 2859-1 general inspection level (Table 1 column): set by the
     # digitizing entity only; the customer sees it read-only.
     general_level: Literal["I", "II", "III"] = "II"
+    # Whether the customer's QC reviewers may correct a record's data while
+    # reviewing it (qc_edit_service). Off by default.
+    qc_agents_can_edit: bool = False
 
 
 class ProjectUpdate(BaseModel):
@@ -55,6 +58,7 @@ class ProjectUpdate(BaseModel):
     major_aql: float | None = None
     minor_aql: float | None = None
     general_level: Literal["I", "II", "III"] | None = None
+    qc_agents_can_edit: bool | None = None
 
 
 class ProjectOut(BaseModel):

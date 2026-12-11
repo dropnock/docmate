@@ -23,9 +23,11 @@ type ConfigForm = Omit<AQLConfig, "critical_aql"> & { critical_aql: number | typ
 const toForm = (c: AQLConfig): ConfigForm => ({ ...c, critical_aql: c.critical_aql ?? ZERO });
 const fromForm = (v: Partial<ConfigForm>): Partial<AQLConfig> => {
   // general_level is the digitizing entity's to set; the API refuses it here.
-  const { critical_aql, normal_aql: _legacy, general_level: _level, ...rest } = v;
+  // So is qc_agents_can_edit.
+  const { critical_aql, normal_aql: _legacy, general_level: _level, qc_agents_can_edit: _edit, ...rest } = v;
   void _legacy;
   void _level;
+  void _edit;
   return { ...rest, ...(critical_aql === undefined ? {} : { critical_aql: critical_aql === ZERO ? null : critical_aql }) };
 };
 
@@ -292,6 +294,15 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
                         {GENERAL_LEVEL_OPTIONS.find((o) => o.value === aqlConfig.general_level)?.label
                           ?? aqlConfig.general_level}
                       </strong>
+                      <Typography.Text type="secondary"> · set by the digitization team</Typography.Text>
+                    </Typography.Text>
+                  </Form.Item>
+                  <Form.Item
+                    label="QC reviewers may correct data"
+                    tooltip="When on, your QC reviewers can correct a record's data while reviewing it. Each correction is recorded under the reviewer's name, shown to you when you review the lot (you may still rule the field non-conforming), and listed in the QC report. Set by the digitization team in the project's settings; you're notified when it changes."
+                  >
+                    <Typography.Text data-qc-agents-can-edit={String(!!aqlConfig.qc_agents_can_edit)}>
+                      <strong>{aqlConfig.qc_agents_can_edit ? "Yes" : "No"}</strong>
                       <Typography.Text type="secondary"> · set by the digitization team</Typography.Text>
                     </Typography.Text>
                   </Form.Item>

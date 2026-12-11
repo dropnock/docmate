@@ -1,11 +1,19 @@
 import api from "@shared/api/client";
 import type { FieldResult, Task } from "@shared/types";
 
-export function completeTask(taskId: number, body: { indexed_data?: null; field_results?: FieldResult[] }) {
+/** indexed_data on a QC task: the reviewer's corrected data (projects that
+ * let QC reviewers edit); omit or null when unchanged. */
+export function completeTask(
+  taskId: number,
+  body: { indexed_data?: Record<string, unknown> | null; field_results?: FieldResult[] },
+) {
   return api.post<Task>(`/tasks/${taskId}/complete`, body);
 }
 
-export function failTask(taskId: number, body: { reason: string; field_results?: FieldResult[] }) {
+export function failTask(
+  taskId: number,
+  body: { reason: string; field_results?: FieldResult[]; indexed_data?: Record<string, unknown> | null },
+) {
   return api.post<Task>(`/tasks/${taskId}/fail`, body);
 }
 

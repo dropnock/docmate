@@ -18,7 +18,7 @@ import StatusDot from "@shared/components/StatusDot";
 import HelpTip from "@shared/components/HelpTip";
 import InspectionLevelTag, { INSPECTION_LEVEL } from "@shared/components/InspectionLevelTag";
 import LotInspectionWorkspace from "../components/LotInspectionWorkspace";
-import CustomerQcResultsReport from "../components/CustomerQcResultsReport";
+import CustomerQcResultsReport from "@shared/components/CustomerQcResultsReport";
 import type { CabinetRecord, InspectionLevel, Lot, LotDetail, LotInspectionStatus } from "@shared/types";
 
 const INSPECTION_LEVELS: InspectionLevel[] = ["normal", "tightened", "reduced"];

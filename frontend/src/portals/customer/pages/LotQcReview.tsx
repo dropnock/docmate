@@ -17,8 +17,10 @@ import SplitWorkspace from "@shared/components/SplitWorkspace";
 import {
   ClassResultsTable, ClassTally, ERROR_TYPE_LABEL, FieldMarkControl, SeverityTag, type FieldMark,
 } from "@shared/components/DefectClasses";
-import { labelFor, reviewFields } from "@shared/reviewFields";
-import type { DocumentType, QcReviewField, QcReviewMark, QcReviewRecord, Severity } from "@shared/types";
+import { formatFieldValue, labelFor, reviewFields } from "@shared/reviewFields";
+import type {
+  DocumentType, QcFieldEditInfo, QcReviewField, QcReviewMark, QcReviewRecord, Severity,
+} from "@shared/types";
 
 /** A field's ruling being edited: the mark plus the reason for changing it. */
 interface Draft {
@@ -41,9 +43,25 @@ function MarkSummary({ mark }: { mark: QcReviewMark }) {
   );
 }
 
+/** A field the QC reviewer corrected: the value before and after, and who. */
+function EditSummary({ edit }: { edit: QcFieldEditInfo }) {
+  return (
+    <div style={{ margin: "2px 0 6px", color: "#475569" }} data-review-edit={edit.field_key}>
+      <Space size={6} wrap>
+        <Tag color="blue">Corrected by {edit.edited_by ?? "the reviewer"}</Tag>
+        <Typography.Text delete type="secondary">{formatFieldValue(edit.value_before)}</Typography.Text>
+        <span>→</span>
+        <Typography.Text strong>{formatFieldValue(edit.value_after)}</Typography.Text>
+      </Space>
+    </div>
+  );
+}
+
 /** The customer QC supervisor's review of a lot whose sample has been fully
  * reviewed: every sampled record with the reviewer's marks, which they may
- * uphold, dismiss or change (with a reason). The counts and the ISO verdict
+ * uphold, dismiss or change (with a reason). Fields the reviewer corrected
+ * (on projects that allow it) are shown with the value before and after; the
+ * supervisor may still mark such a field defective. The counts and the ISO verdict
  * follow their changes; Confirm decision applies the verdict and sends the
  * records still rejected back for rework (lot_service.decide_lot). */
 export default function LotQcReview() {
@@ -66,8 +84,9 @@ export default function LotQcReview() {
 
   const records = useMemo(() => {
     const all = review?.records ?? [];
-    // Records with defects (or that the reviewer rejected) first.
-    const flagged = (r: QcReviewRecord) => r.defect_count > 0 || r.reviewer_passed === false || r.overridden;
+    // Records with defects (or that the reviewer rejected or corrected) first.
+    const flagged = (r: QcReviewRecord) =>
+      r.defect_count > 0 || r.reviewer_passed === false || r.overridden || (r.edited_count ?? 0) > 0;
     const sorted = [...all].sort((a, b) => Number(flagged(b)) - Number(flagged(a)) || a.record_id - b.record_id);
     return showAll ? sorted : sorted.filter(flagged);
   }, [review, showAll]);
@@ -246,6 +265,13 @@ export default function LotQcReview() {
           {rejectedRecords.length} of {review.records.length} records rejected
           {changedRecords > 0 && ` · ${changedRecords} changed by you`}
         </Typography.Text>
+        {(review.edited_field_count ?? 0) > 0 && (
+          <Tooltip title="Fields your QC reviewers corrected while reviewing. Each is shown on its record; you can still rule a corrected field non-conforming.">
+            <Tag color="geekblue" data-review-edited-total={review.edited_field_count}>
+              {review.edited_field_count} field{review.edited_field_count === 1 ? "" : "s"} corrected by reviewers
+            </Tag>
+          </Tooltip>
+        )}
         <div style={{ flex: 1 }} />
         {awaiting && (
           <Tooltip title={dirty ? "Save or discard your changes to this record first" : undefined}>
@@ -277,7 +303,7 @@ export default function LotQcReview() {
               value={showAll ? "all" : "defects"}
               onChange={(v) => setShowAll(v === "all")}
               options={[
-                { label: "With defects", value: "defects" },
+                { label: "Defects & corrections", value: "defects" },
                 { label: `All (${review.records.length})`, value: "all" },
               ]}
             />
@@ -285,7 +311,7 @@ export default function LotQcReview() {
           <div style={{ flex: 1, overflowY: "auto" }}>
             {records.length === 0 && (
               <Typography.Paragraph type="secondary" style={{ padding: 12 }}>
-                No defects were found in the sample.
+                No defects were found in the sample, and no data was corrected.
               </Typography.Paragraph>
             )}
             {records.map((r) => (
@@ -306,6 +332,9 @@ export default function LotQcReview() {
                     <Tag color="green">Passed</Tag>
                   )}
                   {r.overridden && <Tag color="blue">Changed</Tag>}
+                  {(r.edited_count ?? 0) > 0 && (
+                    <Tag color="geekblue">{r.edited_count} corrected</Tag>
+                  )}
                 </Space>
                 {r.reviewer_name && (
                   <div style={{ color: "#64748B", fontSize: 12, marginTop: 2 }}>Reviewed by {r.reviewer_name}</div>
@@ -355,6 +384,30 @@ export default function LotQcReview() {
                     )}
                   </Card>
 
+                  {(() => {
+                    // Corrections with no field mark to show them on: every
+                    // correction on a manual-rate lot, or a field the data no
+                    // longer has the same key for.
+                    const marked = new Set(record.fields.map((f) => f.field_key));
+                    const loose = (record.edits ?? []).filter((e) => !review.iso || !marked.has(e.field_key));
+                    if (loose.length === 0) return null;
+                    return (
+                      <Card size="small" title="Corrected by the reviewer" style={{ marginTop: 16 }}>
+                        {loose.map((e) => (
+                          <div key={e.field_key}>
+                            <Typography.Text strong>{e.label}</Typography.Text>
+                            <EditSummary edit={e} />
+                          </div>
+                        ))}
+                        {!review.iso && (
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            Reject the record below if a correction hides a non-conformity.
+                          </Typography.Text>
+                        )}
+                      </Card>
+                    );
+                  })()}
+
                   {review.iso ? (
                     <Card
                       size="small"
@@ -367,7 +420,8 @@ export default function LotQcReview() {
                           const d = drafts[key];
                           if (!d) return null;
                           const differs = !sameMark(d.mark, f.reviewer);
-                          const flagged = f.reviewer.status === "defective" || d.mark.status === "defective" || !!f.override;
+                          const defectFlag = f.reviewer.status === "defective" || d.mark.status === "defective" || !!f.override;
+                          const flagged = defectFlag || !!f.edit;
                           return (
                             <div
                               key={key}
@@ -375,19 +429,22 @@ export default function LotQcReview() {
                               style={{
                                 padding: flagged ? "10px 12px" : "4px 12px",
                                 borderRadius: 8,
-                                background: flagged ? "#FEF2F2" : undefined,
-                                border: flagged ? "1px solid #FECACA" : "1px solid transparent",
+                                background: defectFlag ? "#FEF2F2" : flagged ? "#EEF2FF" : undefined,
+                                border: defectFlag ? "1px solid #FECACA" : flagged ? "1px solid #C7D2FE" : "1px solid transparent",
                               }}
                             >
                               <FieldMarkControl
                                 extra={
-                                  <div style={{ margin: "2px 0 6px", color: "#475569" }}>
-                                    <Space size={6} wrap>
-                                      <span>Reviewer:</span>
-                                      <MarkSummary mark={f.reviewer} />
-                                      {f.reviewer.note && <Typography.Text italic>“{f.reviewer.note}”</Typography.Text>}
-                                    </Space>
-                                  </div>
+                                  <>
+                                    {f.edit && <EditSummary edit={f.edit} />}
+                                    <div style={{ margin: "2px 0 6px", color: "#475569" }}>
+                                      <Space size={6} wrap>
+                                        <span>Reviewer:</span>
+                                        <MarkSummary mark={f.reviewer} />
+                                        {f.reviewer.note && <Typography.Text italic>“{f.reviewer.note}”</Typography.Text>}
+                                      </Space>
+                                    </div>
+                                  </>
                                 }
                                 title={f.label || labelFor(docType?.json_schema, key)}
                                 isIdentifier={f.is_critical}
@@ -507,6 +564,7 @@ export default function LotQcReview() {
                 ? `${rejectedRecords.length} rejected record(s) will be sent back to the digitizing team for rework.`
                 : "No records will be sent for rework."}
               {changedRecords > 0 && ` You changed the reviewers' marks on ${changedRecords} record(s); the changes are recorded in each record's history.`}
+              {(review.edited_field_count ?? 0) > 0 && ` Your reviewers corrected ${review.edited_field_count} field(s); the corrections stay in the data and are listed in the QC report.`}
             </>
           }
         />

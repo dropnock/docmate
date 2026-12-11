@@ -19,6 +19,8 @@ class NotificationKind(str, enum.Enum):
     # The customer supervisor sampled a lot at another inspection level
     # (normal / tightened / reduced) than the digitizing supervisor set.
     lot_level_overridden = "lot_level_overridden"
+    # The project's "QC reviewers may correct data" setting was changed.
+    qc_edit_setting_changed = "qc_edit_setting_changed"
 
 
 class Notification(Base):

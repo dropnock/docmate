@@ -161,6 +161,7 @@ async def create_project(
         normal_aql=body.major_aql,
         minor_aql=body.minor_aql,
         general_level=GeneralLevel(body.general_level),
+        qc_agents_can_edit=body.qc_agents_can_edit,
     )
     db.add(aql_config)
     await project_service.log_created(

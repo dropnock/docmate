@@ -144,3 +144,52 @@ export function labelFor(schema: unknown, key: string): string {
   });
   return labels.join(" › ") || key;
 }
+
+function parseKey(key: string): (string | number)[] {
+  const segs: (string | number)[] = key.split("/").map(unescape);
+  if (segs.length === 3 && /^\d+$/.test(String(segs[1]))) segs[1] = Number(segs[1]);
+  return segs;
+}
+
+/** The value a review field key points at in the record's data. */
+export function valueAt(data: unknown, key: string): unknown {
+  let node: unknown = data;
+  for (const seg of parseKey(key)) {
+    if (typeof seg === "number") {
+      if (!Array.isArray(node) || seg >= node.length) return undefined;
+      node = node[seg];
+    } else {
+      if (!isNode(node)) return undefined;
+      node = node[seg];
+    }
+  }
+  return node;
+}
+
+/** Both empty, or equal (as JSON). */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (!hasValue(a) && !hasValue(b)) return true;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The review field keys whose value differs between two versions of a
+ * record's data — what a QC reviewer has corrected. Mirrors the backend's
+ * qc_edit_service.changed_fields: a whole-list key is left out when the
+ * other version has entries under it. */
+export function changedFieldKeys(schema: unknown, before: unknown, after: unknown): string[] {
+  const keys: string[] = [];
+  for (const f of [...reviewFields(schema, after), ...reviewFields(schema, before)]) {
+    if (!keys.includes(f.key)) keys.push(f.key);
+  }
+  return keys
+    .filter((k) => !keys.some((other) => other.startsWith(`${k}/`)))
+    .filter((k) => !sameValue(valueAt(before, k), valueAt(after, k)));
+}
+
+/** A field value as short text, for "before → after" displays. */
+export function formatFieldValue(value: unknown): string {
+  if (!hasValue(value)) return "(empty)";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+}

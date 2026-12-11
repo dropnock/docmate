@@ -53,6 +53,8 @@ class FieldResultIn(BaseModel):
 
 
 class CompleteTaskRequest(BaseModel):
+    # Indexing/QA: the record's data. QC: the reviewer's corrected data, on
+    # projects that let QC reviewers edit (qc_edit_service); null = unchanged.
     indexed_data: dict | None = None
     # Only meaningful for task_type=qc on a project in AQLConfig.
     # sampling_mode="iso" — see task_service.complete_task. Ignored
@@ -63,3 +65,5 @@ class CompleteTaskRequest(BaseModel):
 class FailTaskRequest(BaseModel):
     reason: str
     field_results: list[FieldResultIn] | None = None
+    # QC only: the reviewer's corrected data (see CompleteTaskRequest).
+    indexed_data: dict | None = None

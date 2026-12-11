@@ -82,7 +82,7 @@ class TestReport:
 
 
 class TestApi:
-    async def test_digitizing_supervisor_only(self, client, db: AsyncSession, seed):
+    async def test_digitizing_and_customer_supervisors(self, client, db: AsyncSession, seed):
         lot, _ = await _decided(db, seed)
         cust = await _make_customer_supervisor(db, seed)
         await db.commit()
@@ -93,5 +93,8 @@ class TestApi:
         r = await client.get(f"/api/lots/{lot.id}/customer-qc-results?qc_round=1", headers=de)
         assert r.status_code == 200
 
+        # The customer QC supervisor reads it as their QC inspection report.
         h = {"Authorization": f"Bearer {token(cust, portal_override='customer')}", "X-Portal": "customer"}
-        assert (await client.get(f"/api/lots/{lot.id}/customer-qc-results", headers=h)).status_code == 403
+        r = await client.get(f"/api/lots/{lot.id}/customer-qc-results", headers=h)
+        assert r.status_code == 200, r.text
+        assert r.json()["edited_field_count"] == 0

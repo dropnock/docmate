@@ -223,6 +223,7 @@ async def fail_task(
         reason=body.reason,
         tenant_id=current_user._tenant_id,
         field_results=body.field_results,
+        indexed_data=body.indexed_data,
     )
 
 

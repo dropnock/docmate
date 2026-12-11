@@ -13,7 +13,8 @@ import {
  * flag notices to the Flagged Records page of their project, opened on the
  * flag when there is one. Both portals use the same paths. */
 function linkFor(n: AppNotification): string | null {
-  if (n.kind === "general_level_changed" || n.kind === "lot_level_overridden" || n.kind === "lot_cancelled") {
+  if (n.kind === "general_level_changed" || n.kind === "lot_level_overridden" || n.kind === "lot_cancelled"
+    || n.kind === "qc_edit_setting_changed") {
     return "/lots";
   }
   if (!n.project_id) return null;

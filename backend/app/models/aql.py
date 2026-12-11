@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import JSON, Enum, Float, ForeignKey, Integer
+from sqlalchemy import JSON, Boolean, Enum, Float, ForeignKey, Integer, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
@@ -68,6 +68,14 @@ class AQLConfig(Base, TimestampMixin):
     # percentage behavior instead — see lot_service.apply_sample.
     sampling_mode: Mapped[SamplingMode] = mapped_column(
         Enum(SamplingMode), default=SamplingMode.iso, nullable=False
+    )
+
+    # Whether the customer's QC reviewers may correct a record's data while
+    # reviewing it (qc_edit_service). Set by the digitizing entity in the
+    # project's settings; the customer sees it read-only. Edits are shown to
+    # the customer QC supervisor, who may still fail the field.
+    qc_agents_can_edit: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False,
     )
 
     project: Mapped["Project"] = relationship(back_populates="aql_config")
