@@ -447,7 +447,7 @@ Before you confirm, check the defects the reviewers found. A reviewer can misrea
 ![The QC review](images/supervisor/24b_qc_review.png)
 
 - **The bar at the top** shows the defects found in each class against what the class allows (for example **Minor 3 / 1**: three found, one allowed), what the lot will do (**Lot will pass** or **Lot will fail**), how many records are rejected, and **Confirm decision**.
-- **The list on the left** shows the records with defects, each with how many it has and who reviewed it. Click **All** to see every sampled record.
+- **The list on the left** (**To review**) shows the records with defects or corrections, each with how many it has and who reviewed it. Click **All** to see every sampled record.
 - **The rest of the screen** shows the selected record's image and indexed data. Scroll down to **Field review** to see the reviewer's mark on each field, with the error type, class and note.
 
 **Step 3.** Click each record in turn and compare the marked fields with the image.
@@ -486,7 +486,7 @@ In the example, LT‑2026‑03 is still rejected after Dana's change. It was sam
 
 On projects where your reviewers may correct data, the review also shows what they changed:
 
-- The bar at the top counts the **fields corrected by reviewers**, and the list on the left tags each record with how many fields were corrected. Records with corrections are listed with those with defects.
+- The bar at the top counts the **fields corrected by reviewers**, and the list on the left tags each record with how many fields were corrected. **To review** lists the records with defects or corrections; **All** lists every sampled record.
 - In **Field review**, a corrected field is shaded blue and tagged **Corrected by** *reviewer*, with the old value struck through and the new value beside it.
 - A correction stays in the data. If it hides a non-conformity (the team's entry was wrong and should count against the lot), click **Defective** on the field, choose what was wrong and give a reason, as for any change to a reviewer's mark. The reviewer's correction is kept either way.
 

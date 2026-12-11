@@ -303,7 +303,7 @@ export default function LotQcReview() {
               value={showAll ? "all" : "defects"}
               onChange={(v) => setShowAll(v === "all")}
               options={[
-                { label: "Defects & corrections", value: "defects" },
+                { label: "To review", value: "defects" },
                 { label: `All (${review.records.length})`, value: "all" },
               ]}
             />
