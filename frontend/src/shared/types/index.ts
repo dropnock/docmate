@@ -204,8 +204,25 @@ export interface LotDetail extends Lot {
       assigned_to: number | null;
       assigned_to_name: string | null;
     } | null;
+    /** Digitizing portal only, for records neither qa_passed nor qc_passed:
+     * the batch the record is in and its open indexing/QA task. task null =
+     * nothing will move the record until a supervisor does. */
+    rework?: LotRecordRework | null;
   }[];
   qc_rounds: LotQcRound[];
+}
+
+export interface LotRecordRework {
+  batch_id: number | null;
+  batch_name: string | null;
+  batch_status: string | null;
+  task: {
+    task_id: number;
+    task_type: "indexing" | "qa";
+    status: "pending" | "in_progress";
+    assigned_to: number | null;
+    assigned_to_name: string | null;
+  } | null;
 }
 
 /** A customer QC batch as the customer supervisor sees it (GET
@@ -239,6 +256,8 @@ export interface Batch {
   aql_sample_size: number | null;
   indexer_name: string | null;
   qa_agent_name: string | null;
+  /** Open QA tasks with no one assigned — they wait until a QA agent is. */
+  unassigned_qa_count?: number;
   record_count: number | null;
   created_at: string;
   completed_at: string | null;

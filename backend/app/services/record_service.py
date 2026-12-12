@@ -151,6 +151,46 @@ async def list_project_records(
     return list(page), total
 
 
+# Lot statuses in which the lot's records are the customer's to sample or
+# have been judged: nothing of the digitizing entity's may move them.
+_LOT_WITH_CUSTOMER = {"released", "qc_in_progress", "awaiting_decision", "passed"}
+# A lot the customer failed: only its records still being reworked may be
+# requeued (e.g. one QA sent back to an indexer inside its QC Rework batch).
+_LOT_IN_REMEDIATION = {"failed", "remediation"}
+
+
+async def _check_lot_allows_requeue(db: AsyncSession, record: Record) -> None:
+    """Refuse a supervisor requeue that would pull a record back out of a
+    lot the customer holds, or out of a finished state in a lot the customer
+    failed. Requeueing a corrected (qa_passed) or customer-passed (qc_passed)
+    record of a failed lot sends it to a new QA batch nobody is looking for,
+    and the lot then can't be resubmitted until it comes back. Draft lots are
+    unaffected: release already waits for every record to be qa_passed, and
+    the outgoing inspection requeues its defective records through here."""
+    from app.models.lot import Lot, LotRecord
+
+    lot = (await db.execute(
+        select(Lot).join(LotRecord, LotRecord.lot_id == Lot.id).where(LotRecord.record_id == record.id)
+    )).scalar_one_or_none()
+    if lot is None:
+        return
+    status = lot.status.value
+    if status in _LOT_WITH_CUSTOMER:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Record {record.id} is in lot \"{lot.name}\", which is with the customer "
+                   f"({status.replace('_', ' ')}) — recall the lot first if it hasn't been sampled",
+        )
+    if status in _LOT_IN_REMEDIATION and record.status in (RecordStatus.qa_passed, RecordStatus.qc_passed):
+        why = ("the customer passed it" if record.status == RecordStatus.qc_passed
+               else "its rework is already back through QA")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Record {record.id} is in failed lot \"{lot.name}\" and {why} — resubmit the lot "
+                   "instead; its fresh outgoing inspection checks the records again",
+        )
+
+
 async def requeue_record(
     db: AsyncSession,
     *,
@@ -190,6 +230,7 @@ async def requeue_record(
     record = await db.get(Record, record_id)
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
+    await _check_lot_allows_requeue(db, record)
     if target == "indexing" and record.cabinet_id is None:
         raise HTTPException(
             status_code=400,

@@ -19,7 +19,7 @@ import HelpTip from "@shared/components/HelpTip";
 import InspectionLevelTag, { INSPECTION_LEVEL } from "@shared/components/InspectionLevelTag";
 import LotInspectionWorkspace from "../components/LotInspectionWorkspace";
 import CustomerQcResultsReport from "@shared/components/CustomerQcResultsReport";
-import type { CabinetRecord, InspectionLevel, Lot, LotDetail, LotInspectionStatus } from "@shared/types";
+import type { CabinetRecord, InspectionLevel, Lot, LotDetail, LotInspectionStatus, LotRecordRework } from "@shared/types";
 
 const INSPECTION_LEVELS: InspectionLevel[] = ["normal", "tightened", "reduced"];
 
@@ -47,6 +47,18 @@ const INSPECTION_TAG: Record<LotInspectionStatus, { color: string; label: string
   cancelled: { color: "default", label: "Cancelled" },
   superseded: { color: "default", label: "Superseded" },
 };
+
+/** Where a lot record still in rework is: "QA in QC Rework 812, unassigned". */
+function reworkLabel(rework: LotRecordRework | null | undefined): string {
+  if (!rework) return "—";
+  const batch = rework.batch_name ?? (rework.batch_id ? `batch ${rework.batch_id}` : "no batch");
+  if (!rework.task) return `No open task (in ${batch})`;
+  const step = rework.task.task_type === "qa" ? "QA" : "Indexing";
+  const who = rework.task.assigned_to_name
+    ? `${rework.task.status === "in_progress" ? "being worked by" : "assigned to"} ${rework.task.assigned_to_name}`
+    : "unassigned";
+  return `${step} in ${batch}, ${who}`;
+}
 
 export default function LotManager({ projectId }: Props) {
   const qc = useQueryClient();
@@ -127,6 +139,19 @@ export default function LotManager({ projectId }: Props) {
   const recordsAwaitingRework = (lotDetail?.records ?? [])
     .filter((r) => r.status !== "qa_passed" && r.status !== "qc_passed").length;
   const canResubmit = lotDetail?.status === "failed" || lotDetail?.status === "remediation";
+  // Records a resubmit is waiting on, with where each one is.
+  const awaitingRework = (lotDetail?.records ?? []).filter((r) => r.status !== "qa_passed" && r.status !== "qc_passed");
+  const stuckRecords = awaitingRework.filter((r) => r.rework && !r.rework.task);
+  const unassignedRecords = awaitingRework.filter((r) => r.rework?.task && !r.rework.task.assigned_to);
+  const reworkTooltip = awaitingRework.length > 0 ? (
+    <>
+      {awaitingRework.length} record(s) still in rework:
+      {awaitingRework.slice(0, 10).map((r) => (
+        <div key={r.record_id}>#{r.record_id}: {reworkLabel(r.rework)}</div>
+      ))}
+      {awaitingRework.length > 10 && <div>…and {awaitingRework.length - 10} more (see the Where column)</div>}
+    </>
+  ) : undefined;
 
   const startInspectionMutation = useMutation({
     mutationFn: () => startInspection(detailLotId!, levelChoice ?? inspectionList!.suggested_level),
@@ -298,6 +323,13 @@ export default function LotManager({ projectId }: Props) {
       dataIndex: "is_sampled",
       render: (v: boolean) => v ? <StatusDot filled label="Yes" /> : "—",
     },
+    {
+      title: "Where",
+      key: "rework",
+      render: (_: unknown, r) => r.rework
+        ? <Typography.Text type={r.rework.task ? undefined : "danger"} style={{ fontSize: 12 }}>{reworkLabel(r.rework)}</Typography.Text>
+        : "—",
+    },
   ];
 
   return (
@@ -441,7 +473,7 @@ export default function LotManager({ projectId }: Props) {
                       !inspectionPassed
                         ? "The lot must pass an outgoing inspection first"
                         : recordsInRework > 0
-                          ? `${recordsInRework} record(s) still in rework`
+                          ? reworkTooltip
                           : undefined
                     }
                   >
@@ -466,7 +498,7 @@ export default function LotManager({ projectId }: Props) {
                     disabled={recordsAwaitingRework > 0}
                     onConfirm={() => resubmitMutation.mutate()}
                   >
-                    <Tooltip title={recordsAwaitingRework > 0 ? `${recordsAwaitingRework} record(s) still in rework` : undefined}>
+                    <Tooltip title={reworkTooltip}>
                       <Button
                         type="primary"
                         size="small"
@@ -505,7 +537,9 @@ export default function LotManager({ projectId }: Props) {
                 style={{ marginBottom: 12 }}
                 message={
                   recordsAwaitingRework > 0
-                    ? `The customer failed this lot. ${recordsAwaitingRework} rejected record(s) are back with QA; resubmit once they pass.`
+                    ? `The customer failed this lot. ${recordsAwaitingRework} rejected record(s) are still in rework; resubmit once they pass QA.`
+                      + (unassignedRecords.length > 0 ? ` ${unassignedRecords.length} of them wait for a task to be assigned (see the Where column).` : "")
+                      + (stuckRecords.length > 0 ? ` ${stuckRecords.length} have no open task, so nothing will move them: requeue them from Records Management.` : "")
                     : "The customer failed this lot and its rejected records have been corrected. Resubmit it, inspect it again and release it to send it back to the customer."
                 }
               />

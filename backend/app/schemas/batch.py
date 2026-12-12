@@ -30,6 +30,9 @@ class BatchOut(BaseModel):
     aql_sample_size: int | None
     indexer_name: str | None = None
     qa_agent_name: str | None = None
+    # Open QA tasks nobody has been given: nothing moves them until a
+    # supervisor assigns a QA agent (Cabinet Assignment warns on these).
+    unassigned_qa_count: int = 0
     record_count: int | None = None
     created_at: datetime
     completed_at: datetime | None = None

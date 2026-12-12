@@ -122,3 +122,29 @@ class TestAssignQaAgentApi:
 
         tasks = (await db.execute(select(Task).where(Task.batch_id == seed["batch"].id))).scalars().all()
         assert all(t.assigned_to == seed["qa_staff"].id for t in tasks)
+
+
+class TestUnassignedQaCount:
+    """The batch list counts open QA tasks nobody has been given, so the
+    Cabinet Assignment page can warn about QA work that will never move on
+    its own (a failed lot's rework sat like this, blocking resubmit)."""
+
+    async def _row(self, client, seed):
+        sup = {"Authorization": f"Bearer {token(seed['supervisor'])}", "X-Portal": "digitizing"}
+        batches = (await client.get(f"/api/projects/{seed['project'].id}/batches", headers=sup)).json()
+        return next(b for b in batches if b["id"] == seed["batch"].id)
+
+    async def test_counts_unassigned_until_an_agent_is_assigned(self, client, db: AsyncSession, seed):
+        tasks = await _qa_batch(db, seed)
+        tasks[0].assigned_to = seed["qa_staff"].id  # one of two already given out
+        await db.commit()
+        assert (await self._row(client, seed))["unassigned_qa_count"] == 1
+
+        await _assign(db, seed, seed["qa_staff"].id)
+        await db.commit()
+        assert (await self._row(client, seed))["unassigned_qa_count"] == 0
+
+    async def test_finished_tasks_are_not_counted(self, client, db: AsyncSession, seed):
+        await _qa_batch(db, seed, status=TaskStatus.failed)
+        await db.commit()
+        assert (await self._row(client, seed))["unassigned_qa_count"] == 0

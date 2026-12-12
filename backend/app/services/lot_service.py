@@ -1470,6 +1470,55 @@ async def latest_qc_tasks(db: AsyncSession, record_ids: list[int]) -> dict[int, 
     return {t.record_id: t for t in tasks}
 
 
+_REWORK_DONE = (RecordStatus.qa_passed, RecordStatus.qc_passed)
+
+
+async def rework_locations(db: AsyncSession, records: list[Record]) -> dict[int, dict]:
+    """Where each lot record that isn't finished (neither qa_passed nor
+    qc_passed) currently sits: its batch and its open indexing/QA task, if
+    any. A record with no open task is stuck — nothing will move it until a
+    supervisor does — which is what the lot view needs to point at when
+    release or resubmit is waiting on it. Digitizing portal only (batch and
+    staff names are internal)."""
+    pending = [r for r in records if r.status not in _REWORK_DONE]
+    if not pending:
+        return {}
+    ids = [r.id for r in pending]
+    tasks = (await db.execute(
+        select(Task).where(
+            Task.record_id.in_(ids),
+            Task.task_type.in_([TaskType.indexing, TaskType.qa]),
+            Task.status.in_([TaskStatus.pending, TaskStatus.in_progress]),
+        ).order_by(Task.id)
+    )).scalars().all()
+    open_task = {t.record_id: t for t in tasks}  # newest wins
+    batch_ids = {r.batch_id for r in pending if r.batch_id} | {t.batch_id for t in tasks if t.batch_id}
+    batches = {b.id: b for b in (await db.execute(
+        select(Batch).where(Batch.id.in_(batch_ids))
+    )).scalars()} if batch_ids else {}
+    user_ids = {t.assigned_to for t in tasks if t.assigned_to}
+    users = {u.id: u for u in (await db.execute(
+        select(User).where(User.id.in_(user_ids))
+    )).scalars()} if user_ids else {}
+
+    out = {}
+    for r in pending:
+        task = open_task.get(r.id)
+        batch = batches.get(task.batch_id if task and task.batch_id else r.batch_id)
+        holder = users.get(task.assigned_to) if task and task.assigned_to else None
+        out[r.id] = {
+            "batch_id": batch.id if batch else None,
+            "batch_name": batch.name if batch else None,
+            "batch_status": batch.status.value if batch else None,
+            "task": {
+                "task_id": task.id, "task_type": task.task_type.value, "status": task.status.value,
+                "assigned_to": task.assigned_to,
+                "assigned_to_name": holder.full_name if holder else None,
+            } if task else None,
+        }
+    return out
+
+
 async def list_qc_batches(db: AsyncSession, *, project_id: int, lot_id: int | None = None) -> list[dict]:
     """Every customer QC batch of the project (or of one lot), newest first,
     with who holds its tasks and how far it has got."""
