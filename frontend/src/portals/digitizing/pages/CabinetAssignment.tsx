@@ -33,6 +33,9 @@ export default function CabinetAssignment({ projectId }: Props) {
   // The complete batch whose Send back to QA dialog is open, and its note.
   const [sendBack, setSendBack] = useState<Batch | null>(null);
   const [sendBackNote, setSendBackNote] = useState("");
+  // Batches table filters: id or name text, and statuses.
+  const [batchSearch, setBatchSearch] = useState("");
+  const [batchStatuses, setBatchStatuses] = useState<string[]>([]);
 
   // One cabinet per project — auto-load
   const { data: cabinets = [], isLoading: cabLoading } = useCabinets(projectId);
@@ -73,6 +76,19 @@ export default function CabinetAssignment({ projectId }: Props) {
   // on these records can't be released or resubmitted until it does.
   const awaitingQaAssignment = batches.filter((b) => (b.unassigned_qa_count ?? 0) > 0);
   const awaitingQaRecords = awaitingQaAssignment.reduce((n, b) => n + (b.unassigned_qa_count ?? 0), 0);
+
+  const batchStatusOptions = [...new Set(batches.map((b) => b.status))].sort().map((st) => ({
+    label: st.replace(/_/g, " "),
+    value: st,
+  }));
+  // "32" or "#32" matches batch 32 by id, and any name containing "32".
+  const search = batchSearch.trim().toLowerCase();
+  const searchId = /^#?\d+$/.test(search) ? Number(search.replace("#", "")) : null;
+  const filteredBatches = batches.filter(
+    (b) =>
+      (batchStatuses.length === 0 || batchStatuses.includes(b.status))
+      && (!search || b.id === searchId || b.name.toLowerCase().includes(search)),
+  );
 
   const createBatchesMutation = useMutation({
     mutationFn: async () => {
@@ -354,7 +370,32 @@ export default function CabinetAssignment({ projectId }: Props) {
             />
           </Modal>
 
-          <Card title="Batches">
+          <Card
+            title="Batches"
+            extra={batches.length > 0 && (
+              <div style={{ display: "flex", gap: 8 }}>
+                <Input
+                  allowClear
+                  data-batch-search
+                  placeholder="ID or name"
+                  style={{ width: 200 }}
+                  value={batchSearch}
+                  onChange={(e) => setBatchSearch(e.target.value)}
+                />
+                <Select
+                  mode="multiple"
+                  allowClear
+                  data-batch-status-filter
+                  placeholder="Status"
+                  style={{ minWidth: 180 }}
+                  maxTagCount="responsive"
+                  options={batchStatusOptions}
+                  value={batchStatuses}
+                  onChange={setBatchStatuses}
+                />
+              </div>
+            )}
+          >
             {batchLoading ? (
               <Spin />
             ) : batches.length === 0 ? (
@@ -381,8 +422,9 @@ export default function CabinetAssignment({ projectId }: Props) {
               <Table
                 rowKey="id"
                 size="small"
-                dataSource={batches}
+                dataSource={filteredBatches}
                 pagination={false}
+                locale={{ emptyText: <Empty description="No batches match the filter" /> }}
                 columns={batchColumns}
                 scroll={{ x: "max-content" }}
               />
