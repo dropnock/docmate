@@ -1197,6 +1197,118 @@ async def decide_lot(
     return lot
 
 
+async def _qc_schemas(db: AsyncSession, record_ids: list[int]) -> dict[int, dict | None]:
+    """Each record's schema as its customer QC classed it: the document type
+    of its QC task's batch (as task_service._persist_qc_field_results)."""
+    tasks = await latest_qc_tasks(db, record_ids)
+    doc_types = dict((await db.execute(
+        select(Batch.id, Batch.document_type_id).where(Batch.id.in_({t.batch_id for t in tasks.values()} or {-1}))
+    )).all())
+    schemas = {
+        dt.id: dt.json_schema or {}
+        for dt in (await db.execute(
+            select(DocumentType).where(DocumentType.id.in_(set(doc_types.values()) or {-1}))
+        )).scalars()
+    }
+    return {rid: schemas.get(doc_types.get(t.batch_id)) for rid, t in tasks.items()}
+
+
+async def _stale_marks(db: AsyncSession, lot: Lot, sampled: list[Record], marks: list) -> list[tuple]:
+    """(mark, is_identifier now) for each current-round mark whose stored
+    identifier flag differs from the document type's current one. A mark
+    whose field the record no longer has is left alone."""
+    schemas = await _qc_schemas(db, [r.id for r in sampled])
+    now_critical: dict[int, dict[str, bool]] = {
+        r.id: {f["key"]: f["is_critical"] for f in review_fields.review_fields(schemas.get(r.id), r.indexed_data)}
+        for r in sampled
+    }
+    out = []
+    for m in marks:
+        crit = now_critical.get(m.record_id, {}).get(m.field_key)
+        if crit is not None and crit != m.is_critical:
+            out.append((m, crit))
+    return out
+
+
+async def reclassify_qc_marks(
+    db: AsyncSession,
+    *,
+    lot_id: int,
+    user_id: int,
+    tenant_id: int,
+) -> dict:
+    """The customer QC supervisor brings a lot's marks in line with the
+    document type's current identifier fields, before confirming the
+    verdict. Each mark's class is frozen when it is made, so identifier
+    fields ticked afterwards (or unticked) don't reach it otherwise — and an
+    override can't help, since it reuses the mark's own identifier flag.
+    Only while the lot awaits the decision: a confirmed verdict is final.
+    Each changed mark keeps its status and error type; its identifier flag,
+    and the class of the reviewer's mark and of any override, are
+    recomputed. One lot audit event lists every change, with the tally
+    before and after."""
+    lot = await _review_lot(db, lot_id, tenant_id)
+    sampled = await _sampled(db, lot.id)
+    marks = await _current_marks(db, lot, [r.id for r in sampled])
+    stale = await _stale_marks(db, lot, sampled, marks)
+    if not stale:
+        raise HTTPException(
+            status_code=409, detail="Every mark already matches the document type's identifier fields",
+        )
+
+    before = await _tally(db, lot)
+    error_classes = await defect_class_service.project_error_classes(db, lot.project_id)
+    changes = []
+    for mark, crit in stale:
+        old_effective = defect_class_service.effective(mark)
+        mark.is_critical = crit
+        if getattr(mark.status, "value", mark.status) == "defective":
+            mark.severity = defect_class_service.classify(
+                is_identifier=crit, error_type=mark.error_type, error_classes=error_classes,
+            )
+        if mark.override_status is not None and getattr(mark.override_status, "value", mark.override_status) == "defective":
+            mark.override_severity = defect_class_service.classify(
+                is_identifier=crit, error_type=mark.override_error_type, error_classes=error_classes,
+            )
+        new_effective = defect_class_service.effective(mark)
+        changes.append({
+            "record_id": mark.record_id, "field_key": mark.field_key, "is_identifier": crit,
+            "class_before": old_effective[2].value if old_effective[2] else None,
+            "class_after": new_effective[2].value if new_effective[2] else None,
+        })
+    await db.flush()
+    after = await _judge(db, lot)
+
+    await audit_service.write_event(
+        db,
+        tenant_id=tenant_id,
+        entity_type=AuditEntityType.lot,
+        entity_id=lot.id,
+        action=AuditAction.qc_marks_reclassified,
+        performed_by=user_id,
+        old_value={k: before.get(k) for k in ("accepted", "defects_by_class")},
+        new_value={k: after.get(k) for k in ("accepted", "defects_by_class")},
+        metadata={"qc_round": lot.qc_round, "marks_changed": len(changes), "changes": changes},
+    )
+    return {"marks_changed": len(changes), "changes": changes, **after}
+
+
+async def document_types_without_identifiers(db: AsyncSession, record_ids: list[int]) -> list[dict]:
+    """The document types of these records (their batches') with no
+    identifier field: no error on them can be classed critical."""
+    if not record_ids:
+        return []
+    rows = (await db.execute(
+        select(DocumentType).join(Batch, Batch.document_type_id == DocumentType.id)
+        .join(Record, Record.batch_id == Batch.id)
+        .where(Record.id.in_(record_ids)).distinct()
+    )).scalars().all()
+    return sorted(
+        ({"id": dt.id, "name": dt.name} for dt in rows if not review_fields.has_identifiers(dt.json_schema)),
+        key=lambda d: d["id"],
+    )
+
+
 async def get_qc_review(
     db: AsyncSession,
     *,
@@ -1292,6 +1404,14 @@ async def get_qc_review(
             "edited_count": len(record_edits),
         })
 
+    stale = await _stale_marks(db, lot, sampled, marks)
+    without_ids = sorted(
+        {dt_id for dt_id in doc_types.values() if not review_fields.has_identifiers(schemas.get(dt_id))}
+    )
+    dt_names = dict((await db.execute(
+        select(DocumentType.id, DocumentType.name).where(DocumentType.id.in_(without_ids or [-1]))
+    )).all())
+
     result = await _tally(db, lot) if sampled else None
     classes = None
     if lot.class_plan and result is not None:
@@ -1312,6 +1432,11 @@ async def get_qc_review(
         "any_critical_defect": result["any_critical_defect"] if result else None,
         "non_critical_defect_total": result["non_critical_defect_total"] if result else None,
         "edited_field_count": sum(r["edited_count"] for r in records),
+        # Marks whose identifier flag no longer matches the document type
+        # (identifier fields ticked or unticked since they were made):
+        # reclassify_qc_marks brings them in line.
+        "stale_mark_count": len(stale),
+        "document_types_without_identifiers": [{"id": i, "name": dt_names.get(i)} for i in without_ids],
         "records": records,
     }
 

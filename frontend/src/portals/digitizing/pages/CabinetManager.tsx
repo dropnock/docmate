@@ -1,5 +1,5 @@
 import {
-  AutoComplete, Button, Card, Col, Empty, Form, Input, Modal, Progress, Row, Segmented, Spin,
+  Alert, AutoComplete, Button, Card, Col, Empty, Form, Input, Modal, Progress, Row, Segmented, Spin,
   Table, Tabs, Tag, Tree, Typography, Upload, message,
 } from "antd";
 import { UploadCloud, Plus, Pencil, Eye, Image as ImageIcon } from "lucide-react";
@@ -660,6 +660,17 @@ export default function CabinetManager({ projectId }: Props) {
                 .filter((n) => n.children?.some((c) => checked.includes(c.key)))
                 .map((n) => n.key);
               return (
+                <>
+                {checked.length === 0 && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 8 }}
+                    data-no-identifiers
+                    message="No identifier fields ticked"
+                    description="Every error on this document type will be classed major or minor, never critical, so the critical AQL can't catch anything. Tick the fields your agreement with the customer treats as identifiers."
+                  />
+                )}
                 <div style={{ maxHeight: 320, overflow: "auto", border: "1px solid #f0f0f0", borderRadius: 6, padding: 4 }}>
                   <Tree
                     checkable
@@ -675,6 +686,7 @@ export default function CabinetManager({ projectId }: Props) {
                     }}
                   />
                 </div>
+                </>
               );
             })()}
           </Form.Item>

@@ -168,6 +168,12 @@ export function overrideRecordOutcome(lotId: number, recordId: number, passed: b
   return api.put(`/lots/${lotId}/qc-review/${recordId}/outcome`, { passed, note }).then((r) => r.data);
 }
 
+/** Bring the lot's marks in line with the document type's current
+ * identifier fields (only while it awaits the decision). */
+export function reclassifyQcMarks(lotId: number) {
+  return api.post<{ marks_changed: number }>(`/lots/${lotId}/qc-review/reclassify`).then((r) => r.data);
+}
+
 export function decideLot(lotId: number) {
   return api.post<Lot>(`/lots/${lotId}/decide`).then((r) => r.data);
 }

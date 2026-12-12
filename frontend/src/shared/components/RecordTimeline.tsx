@@ -36,6 +36,7 @@ const ACTION_COLOR: Record<string, string> = {
   qc_mark_overridden: "gold",
   qc_lot_decided: "processing",
   qc_field_edited: "geekblue",
+  qc_marks_reclassified: "gold",
 };
 
 function EventDetail({ event }: { event: AuditEvent }) {

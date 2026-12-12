@@ -63,6 +63,10 @@ class AuditAction(str, enum.Enum):
     # A customer QC reviewer changed a field of the record's data while
     # reviewing it (qc_edit_service); old/new value hold the field's value.
     qc_field_edited = "qc_field_edited"
+    # The customer QC supervisor reclassified a lot's marks against the
+    # document type's current identifier fields (lot entity;
+    # lot_service.reclassify_qc_marks).
+    qc_marks_reclassified = "qc_marks_reclassified"
 
 
 class AuditLog(Base):

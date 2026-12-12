@@ -210,6 +210,9 @@ export interface LotDetail extends Lot {
     rework?: LotRecordRework | null;
   }[];
   qc_rounds: LotQcRound[];
+  /** The lot's document types with no identifier field: no error on them
+   * can be classed critical. */
+  document_types_without_identifiers?: DocumentTypeRef[];
 }
 
 export interface LotRecordRework {
@@ -722,7 +725,18 @@ export interface QcReview {
   non_critical_defect_total: number | null;
   /** Fields the QC reviewers corrected, across the sample. */
   edited_field_count: number;
+  /** Marks made before the document type's current identifier fields were
+   * set (or unset): POST /lots/{id}/qc-review/reclassify fixes their class. */
+  stale_mark_count: number;
+  /** Document types of the sample with no identifier field: none of their
+   * errors can be critical. */
+  document_types_without_identifiers: DocumentTypeRef[];
   records: QcReviewRecord[];
+}
+
+export interface DocumentTypeRef {
+  id: number;
+  name: string | null;
 }
 
 /** GET /records/{id}/rework-defects — what a record being reworked was sent
