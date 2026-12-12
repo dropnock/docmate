@@ -327,6 +327,8 @@ export default function LotManager({ projectId }: Props) {
     {
       title: "Where",
       key: "rework",
+      // Wide enough to wrap by word: "QA in QC Rework 29 — Record 41, unassigned".
+      width: 230,
       render: (_: unknown, r) => r.rework
         ? <Typography.Text type={r.rework.task ? undefined : "danger"} style={{ fontSize: 12 }}>{reworkLabel(r.rework)}</Typography.Text>
         : "—",
