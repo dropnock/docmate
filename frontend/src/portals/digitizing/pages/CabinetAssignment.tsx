@@ -69,6 +69,10 @@ export default function CabinetAssignment({ projectId }: Props) {
 
   // Only show batches that belong to this project's cabinet
   const batches = allBatches.filter((b) => b.cabinet_id === cabinet?.id);
+  // QA work nobody has been given never moves on its own, and a lot waiting
+  // on these records can't be released or resubmitted until it does.
+  const awaitingQaAssignment = batches.filter((b) => (b.unassigned_qa_count ?? 0) > 0);
+  const awaitingQaRecords = awaitingQaAssignment.reduce((n, b) => n + (b.unassigned_qa_count ?? 0), 0);
 
   const createBatchesMutation = useMutation({
     mutationFn: async () => {
@@ -170,10 +174,18 @@ export default function CabinetAssignment({ projectId }: Props) {
     {
       title: "QA Agent",
       dataIndex: "qa_agent_name",
-      render: (v: string | null, batch: Batch) =>
-        v ?? (batch.status === "qa_review"
-          ? <Typography.Text type="secondary">Unassigned</Typography.Text>
-          : null),
+      render: (v: string | null, batch: Batch) => (
+        <>
+          {v ?? (batch.status === "qa_review" && !batch.unassigned_qa_count
+            ? <Typography.Text type="secondary">Unassigned</Typography.Text>
+            : null)}
+          {(batch.unassigned_qa_count ?? 0) > 0 && (
+            <Tag color="warning" style={{ marginLeft: v ? 8 : 0 }} data-awaiting-qa>
+              {batch.unassigned_qa_count} awaiting QA assignment
+            </Tag>
+          )}
+        </>
+      ),
     },
     {
       title: "Status",
@@ -348,6 +360,24 @@ export default function CabinetAssignment({ projectId }: Props) {
             ) : batches.length === 0 ? (
               <Empty description="No batches yet for this cabinet" />
             ) : (
+              <>
+              {awaitingQaAssignment.length > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  data-awaiting-qa-alert
+                  message={`${awaitingQaRecords} record(s) are waiting for a QA agent`}
+                  description={
+                    <>
+                      Nothing moves these records until you assign a QA agent in the QA column. A lot that holds them
+                      can't be released or resubmitted until they pass QA.
+                      {" "}Batches: {awaitingQaAssignment.slice(0, 8).map((b) => `${b.name} (${b.unassigned_qa_count})`).join(", ")}
+                      {awaitingQaAssignment.length > 8 && `, and ${awaitingQaAssignment.length - 8} more`}.
+                    </>
+                  }
+                />
+              )}
               <Table
                 rowKey="id"
                 size="small"
@@ -356,6 +386,7 @@ export default function CabinetAssignment({ projectId }: Props) {
                 columns={batchColumns}
                 scroll={{ x: "max-content" }}
               />
+              </>
             )}
           </Card>
         </>

@@ -74,6 +74,10 @@ async def _attach_assignee_names(db: AsyncSession, batches: list[Batch]) -> list
     # while any are open, the QA agent is whoever holds the open ones (or
     # nobody yet), not the first round's reviewer.
     open_qa = {b for b, t, _, is_open, _ in counts if t == TaskType.qa and is_open}
+    unassigned_qa: dict[int, int] = {}
+    for batch_id, task_type, assigned_to, is_open, count in counts:
+        if task_type == TaskType.qa and is_open and assigned_to is None:
+            unassigned_qa[batch_id] = unassigned_qa.get(batch_id, 0) + count
     per_agent: dict[tuple[int, TaskType, int], int] = {}
     for batch_id, task_type, assigned_to, is_open, count in counts:
         if assigned_to is None:
@@ -99,6 +103,7 @@ async def _attach_assignee_names(db: AsyncSession, batches: list[Batch]) -> list
     for b in batches:
         b.indexer_name = names.get(agent_by_key.get((b.id, TaskType.indexing)))
         b.qa_agent_name = names.get(agent_by_key.get((b.id, TaskType.qa)))
+        b.unassigned_qa_count = unassigned_qa.get(b.id, 0)
     return batches
 
 

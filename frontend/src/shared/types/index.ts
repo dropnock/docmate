@@ -253,6 +253,8 @@ export interface Batch {
   aql_sample_size: number | null;
   indexer_name: string | null;
   qa_agent_name: string | null;
+  /** Open QA tasks with no one assigned — they wait until a QA agent is. */
+  unassigned_qa_count?: number;
   record_count: number | null;
   created_at: string;
   completed_at: string | null;
