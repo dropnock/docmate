@@ -283,7 +283,9 @@ async def requeue_record(
         original_batch = await db.get(Batch, record.batch_id)
         rework_batch = Batch(
             project_id=original_batch.project_id,
-            cabinet_id=original_batch.cabinet_id,
+            # A QC Rework batch made before rework batches took the record's
+            # cabinet has none; Cabinet Assignment only lists a cabinet's batches.
+            cabinet_id=original_batch.cabinet_id or record.cabinet_id,
             document_type_id=original_batch.document_type_id,
             name="",
             batch_type=BatchType.indexing,

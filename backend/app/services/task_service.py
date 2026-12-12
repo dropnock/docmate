@@ -602,7 +602,9 @@ async def route_to_rework(db: AsyncSession, *, record: Record, qc_task: Task | N
         return None  # no batch to take the project/cabinet/document type from
     rework_batch = Batch(
         project_id=original_batch.project_id,
-        cabinet_id=original_batch.cabinet_id,
+        # The customer's QC batch has no cabinet; without one the rework
+        # batch never shows in Cabinet Assignment, where QA is assigned.
+        cabinet_id=original_batch.cabinet_id or record.cabinet_id,
         document_type_id=original_batch.document_type_id,
         name="",
         batch_type=BatchType.indexing,
