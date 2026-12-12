@@ -97,6 +97,9 @@ Pessimistic lock: `acquire_lock()` is called when an agent starts a task; raises
 ### Rework defects (`services/rework_defects.py`)
 `GET /api/records/{id}/rework-defects` (digitizing portal only) gives the indexer/QA agent fixing a record the latest send-back: outgoing inspection marks, customer QC effective marks (only once `decide_lot` has run), a QA rejection reason (`qa_failed` audit) or a supervisor requeue note — whichever is newest, until a QA task on the record completes after it. `AgentWorkspace` shows it as the rework banner and passes the field marks to `SchemaForm` as non-blocking `extraErrors`.
 
+### Supervisor mark QA passed (`record_service.mark_qa_passed`)
+Records Management → Review & Requeue → **Mark QA passed** (`POST /api/records/mark-qa-passed`, de_supervisor/admin, reason required, all or nothing) passes `qa_pending` / `qa_failed` records without a QA review, data unchanged. Refused for any other status (a `qc_failed` correction goes through QA), a lot the customer holds (same guard as requeue), an open flag, a task in progress, or a missing required field. The open QA task is completed with `assigned_to` = the supervisor, and a pending re-index task is closed as failed and unassigned, so neither counts against an agent's figures. Then `_maybe_complete_batch`. Audit `marked_qa_passed` on the record (migration e5b9c3d7f1a2).
+
 ### Record versioning (`services/version_service.py`)
 `create_version()` snapshots `record.indexed_data` into an immutable `RecordVersion` row and increments `record.current_version`. Called in two places only:
 1. `task_service.complete_task()` — on first indexing submission (v1) or rework (v2+)

@@ -8,6 +8,10 @@ See `RELEASING.md` for how to cut a release.
 ## [Unreleased]
 
 ### Added
+- **Supervisor can mark records QA passed.** Records Management → Review &
+  Requeue → **Mark QA passed** passes records waiting for QA, or sent back
+  by QA, without a QA review. A reason is required and logged on each
+  record; the open QA task closes in the supervisor's name.
 - **Filter batches in Cabinet Assignment.** The Batches table can be
   filtered by batch ID or name and by one or more statuses.
 

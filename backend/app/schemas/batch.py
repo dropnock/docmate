@@ -82,6 +82,11 @@ class RequeueRecordsRequest(BaseModel):
     note: str | None = None
 
 
+class MarkQaPassedRequest(BaseModel):
+    record_ids: list[int]
+    reason: str
+
+
 class ExportRecordsRequest(BaseModel):
     record_ids: list[int]
 
