@@ -1,7 +1,8 @@
 // The Field Review list a reviewer marks (customer QC, the digitizing
 // supervisor's outgoing inspection). Plain fields get one Accepted /
-// Defective control each. A list of entries (caveators, owners, …) is one
-// compact table instead: a row per entry, a column per part, every cell
+// Defective control each. A long list of entries (caveators, owners, … with
+// more than 10 entries, or any list whose schema sets "x-review-table": true;
+// never one set to false) is one compact table instead: a row per entry, a column per part, every cell
 // accepted until the reviewer clicks it and marks it defective. Each
 // defective cell is still its own mark (key list/entry/part), so defect
 // counts and identifier classes are exactly those of separate controls.
@@ -11,7 +12,7 @@ import type { ErrorClasses } from "@shared/types";
 import {
   ERROR_TYPE_LABEL, FieldMarkControl, SeverityTag, classifyMark, type FieldMark,
 } from "@shared/components/DefectClasses";
-import { formatFieldValue, valueAt, type ReviewField } from "@shared/reviewFields";
+import { formatFieldValue, reviewAsTable, valueAt, type ReviewField } from "@shared/reviewFields";
 
 type Item =
   | { kind: "field"; field: ReviewField }
@@ -26,9 +27,10 @@ type Item =
 
 const LIST_CELL = /^([^/]+)\/(\d+)\/([^/]+)$/;
 
-/** Fields in schema order, a list's entry-part fields gathered into one item
- * where the list's first entry is. */
-export function groupReviewFields(fields: ReviewField[]): Item[] {
+/** Fields in schema order, the entry-part fields of each list reviewed as a
+ * table (reviewAsTable) gathered into one item where the list's first entry
+ * is. */
+export function groupReviewFields(fields: ReviewField[], schema?: unknown): Item[] {
   const out: Item[] = [];
   const lists = new Map<string, Extract<Item, { kind: "list" }>>();
   for (const field of fields) {
@@ -55,11 +57,18 @@ export function groupReviewFields(fields: ReviewField[]): Item[] {
     if (!p) list.parts.push({ part, label: rest.join(" › ") || part, isCritical: field.is_critical });
     else p.isCritical ||= field.is_critical;
   }
-  return out;
+  // Lists not reviewed as a table go back to a control per field, in place.
+  return out.flatMap((item) =>
+    item.kind === "list" && !reviewAsTable(schema, item.listKey, item.entries)
+      ? item.fields.map((field) => ({ kind: "field" as const, field }))
+      : [item],
+  );
 }
 
 interface Props {
   fields: ReviewField[];
+  /** The document type's JSON Schema, for each list's "x-review-table". */
+  schema?: unknown;
   marks: Record<string, FieldMark>;
   onChange: (key: string, mark: FieldMark) => void;
   /** The record's data, for the values shown in list tables. */
@@ -74,7 +83,7 @@ interface Props {
 }
 
 export default function ReviewFieldMarks(props: Props) {
-  const items = useMemo(() => groupReviewFields(props.fields), [props.fields]);
+  const items = useMemo(() => groupReviewFields(props.fields, props.schema), [props.fields, props.schema]);
   return (
     <Space direction="vertical" style={{ width: "100%" }} size={16}>
       {items.map((item) =>

@@ -93,3 +93,28 @@ export function scalarPaths(schema: unknown): { path: string; critical: boolean 
   walk(schema, [], false);
   return out;
 }
+
+/** How a list is reviewed in QC and the outgoing inspection ("x-review-table"
+ * on the list; see reviewFields.reviewAsTable). */
+export type ReviewTableMode = "auto" | "table" | "entries";
+
+/** The top-level lists of objects in a schema, with their review mode. */
+export function reviewTableLists(schema: unknown): { key: string; title: string; mode: ReviewTableMode }[] {
+  return Object.entries(props(schema))
+    .filter(([, node]) => isNode(node) && node.type === "array" && Object.keys(parts(node)).length > 0)
+    .map(([key, node]) => {
+      const flag = (node as Node)["x-review-table"];
+      return { key, title: title(node, key), mode: flag === true ? "table" : flag === false ? "entries" : "auto" };
+    });
+}
+
+/** A copy of the schema with one list's "x-review-table" set for the mode
+ * (removed for "auto"). Key order is kept. */
+export function withReviewTable<T>(schema: T, key: string, mode: ReviewTableMode): T {
+  const next = JSON.parse(JSON.stringify(schema)) as T;
+  const node = props(next)[key];
+  if (!isNode(node)) return next;
+  if (mode === "auto") delete node["x-review-table"];
+  else node["x-review-table"] = mode === "table";
+  return next;
+}

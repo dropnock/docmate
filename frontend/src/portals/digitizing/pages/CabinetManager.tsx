@@ -1,5 +1,5 @@
 import {
-  Alert, AutoComplete, Button, Card, Col, Empty, Form, Input, Modal, Progress, Row, Segmented, Spin,
+  Alert, AutoComplete, Button, Card, Col, Empty, Form, Input, Modal, Progress, Row, Segmented, Select, Space, Spin,
   Table, Tabs, Tag, Tree, Typography, Upload, message,
 } from "antd";
 import { UploadCloud, Plus, Pencil, Eye, Image as ImageIcon } from "lucide-react";
@@ -9,7 +9,9 @@ import type { ColumnType } from "antd/es/table";
 import api from "@shared/api/client";
 import { useCabinets } from "@shared/hooks/useCabinets";
 import { useDocumentTypes } from "@shared/hooks/useDocumentTypes";
-import { criticalKeys, identifierTree, scalarPaths, withCriticalKeys } from "@shared/schemaIdentifiers";
+import {
+  criticalKeys, identifierTree, reviewTableLists, scalarPaths, withCriticalKeys, withReviewTable, type ReviewTableMode,
+} from "@shared/schemaIdentifiers";
 import { evaluateIdFormula, lastTermStart, parseIdFormula } from "@shared/idFormula";
 import StatusDot from "@shared/components/StatusDot";
 import HelpTip, { helpTooltip } from "@shared/components/HelpTip";
@@ -627,7 +629,9 @@ export default function CabinetManager({ projectId }: Props) {
                 it read-only. Set <code>"x-multiline": true</code> on a string property for a multi-line
                 textbox (or a number, e.g. <code>"x-multiline": 6</code>, for that many rows), or{" "}
                 <code>"x-multiline": false</code> to keep a field like <code>land_description</code>{" "}
-                single-line. <code>"x-critical": true</code> marks an identifier field (tick it under
+                single-line. On a list of entries, <code>"x-review-table": true</code> or <code>false</code>{" "}
+                always or never reviews it as one table in QC (set it under List review below; by default a
+                list is a table once a record has more than 10 entries). <code>"x-critical": true</code> marks an identifier field (tick it under
                 Identifier fields below): any error in it is a critical non-conformity in the supervisor&apos;s
                 inspection and the customer&apos;s QC. Errors in other fields are classed by the project&apos;s
                 agreement (missing data major; typographic and interpretation errors minor by default).
@@ -690,6 +694,40 @@ export default function CabinetManager({ projectId }: Props) {
               );
             })()}
           </Form.Item>
+          {(() => {
+            let schema: unknown = null;
+            try { schema = JSON.parse(dtSchemaText); } catch { schema = null; }
+            const lists = reviewTableLists(schema);
+            if (!lists.length) return null;
+            return (
+              <Form.Item
+                label="List review"
+                tooltip="How a list's entries are reviewed in customer QC and the outgoing inspection: one compact table (a row per entry, the reviewer clicks wrong values), or an Accepted / Defective control for each part of each entry. Automatic uses a table once a record has more than 10 entries. Sets x-review-table in the schema above."
+              >
+                <Space direction="vertical" style={{ width: "100%" }} data-review-table-lists>
+                  {lists.map((l) => (
+                    <Space key={l.key} style={{ justifyContent: "space-between", width: "100%" }}>
+                      <Typography.Text>{l.title}</Typography.Text>
+                      <Select
+                        size="small"
+                        style={{ width: 260 }}
+                        value={l.mode}
+                        data-review-table={l.key}
+                        onChange={(mode: ReviewTableMode) =>
+                          setDtSchemaText(JSON.stringify(withReviewTable(schema, l.key, mode), null, 2))
+                        }
+                        options={[
+                          { value: "auto", label: "Automatic (table above 10 entries)" },
+                          { value: "table", label: "Always a table" },
+                          { value: "entries", label: "Never a table" },
+                        ]}
+                      />
+                    </Space>
+                  ))}
+                </Space>
+              </Form.Item>
+            );
+          })()}
         </Form>
       </Modal>
 

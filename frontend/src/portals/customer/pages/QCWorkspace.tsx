@@ -771,6 +771,7 @@ export default function QCWorkspace() {
                   ) : (
                     <ReviewFieldMarks
                       fields={reviewFieldList}
+                      schema={docType.json_schema}
                       marks={fieldMarks}
                       onChange={(key, m) => setFieldMarks((prev) => ({ ...prev, [key]: m }))}
                       data={currentData}

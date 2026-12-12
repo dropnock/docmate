@@ -8,9 +8,11 @@ See `RELEASING.md` for how to cut a release.
 ## [Unreleased]
 
 ### Added
-- **List fields reviewed as one table.** In customer QC and the outgoing
-  inspection, a list such as Encumbrances or Caveators is shown as a single
-  compact table, a row per entry. Everything starts accepted; the reviewer
+- **Long lists reviewed as one table.** In customer QC and the outgoing
+  inspection, a list such as Encumbrances or Caveators with more than 10
+  entries is shown as a single compact table, a row per entry. The document
+  type editor's new List review setting (`x-review-table` in the schema)
+  makes a list always or never a table instead. Everything starts accepted; the reviewer
   clicks a wrong value to mark it defective (error type and note), and the
   defects are listed under the table. Each defective value still counts as
   one defect, so lot scoring is unchanged.

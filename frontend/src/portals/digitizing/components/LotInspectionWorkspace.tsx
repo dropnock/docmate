@@ -312,6 +312,7 @@ export default function LotInspectionWorkspace({ lotId, inspectionId, onClose }:
                         )}
                         <ReviewFieldMarks
                           fields={reviewFieldList}
+                          schema={docType.json_schema}
                           marks={marks}
                           onChange={(key, m) => setMarks((prev) => ({ ...prev, [key]: m }))}
                           data={record?.indexed_data}
