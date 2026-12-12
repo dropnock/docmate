@@ -7,6 +7,52 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-12
+
+### Added
+- **Customer QC reviewers can correct record data**, when the digitizing
+  entity turns on the project setting "Customer QC reviewers may correct
+  data" (off by default; the customer sees it read-only). Each correction is
+  recorded per field with before and after values, and the customer QC
+  supervisor sees them in the lot review.
+- **Cancel a lot.** The digitizing supervisor can cancel a draft lot, or a
+  released lot the customer hasn't sampled, with a reason. Its records are
+  freed to go into another lot; the lot stays, as cancelled, for its history.
+- **General inspection level in project settings.** The ISO 2859-1 level
+  (I/II/III) is set on the digitizing project form; the customer sees it
+  read-only and is notified of changes. The customer supervisor can override
+  a lot's normal/tightened/reduced level when sampling it.
+- **Ingest JSON from files.** Ingest JSON takes one or more `.json` files
+  instead of pasted text, refuses a JSON Schema file, and builds the record
+  identifier from a formula (e.g. `volume + "_" + folio`). Nested fields can
+  be ticked as identifier fields in the document type editor.
+- **Reclassify a lot's QC marks.** If a document type's identifier fields
+  are changed while a lot awaits the customer's decision, the review shows
+  which defects now have an out-of-date class, and **Reclassify** recomputes
+  critical / major / minor against the current identifier fields.
+- **Warnings when a document type has no identifier fields**, in the
+  document type editor, above Start inspection, at the customer's sampling
+  step and in the QC review: without them no defect can be critical.
+- **Where is a lot's rework?** The digitizing lot view shows, for each record
+  still in rework, the batch and task it's in and who has it, and the
+  Resubmit button says which records it's waiting for.
+- **QA nobody has been assigned.** Cabinet Assignment warns about records
+  waiting in QA with no QA agent and tags those batches.
+
+### Fixed
+- Requeueing records of a lot that's with the customer, or of a failed lot
+  whose rework is already back through QA, is refused: it stranded the
+  records so the lot couldn't be resubmitted.
+- QC Rework batches had no cabinet, so they never appeared in Cabinet
+  Assignment and their QA couldn't be assigned there. New ones take the
+  record's cabinet, and migration `d4a8b2c6e0f1` fills in existing ones.
+- react-router bumped to 7.18.7 (Dependabot advisories; neither affected the
+  portals).
+
+### Upgrade notes
+- Migrations `b8e2d4f6a0c3`, `c9d1e3f5a7b2`, `c3f9a1d5e7b2` and
+  `d4a8b2c6e0f1` run on deploy.
+
 ## [0.9.8] - 2026-12-04
 
 ### Added
