@@ -7,6 +7,10 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+### Added
+- **Filter batches in Cabinet Assignment.** The Batches table can be
+  filtered by batch ID or name and by one or more statuses.
+
 ## [0.9.9] - 2026-12-12
 
 ### Added
