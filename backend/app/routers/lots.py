@@ -115,9 +115,20 @@ async def get_lot(
         select(User).where(User.id.in_(holder_ids))
     )).scalars()} if holder_ids else {}
 
+    lot_record_rows = {r.id: r for r in (await db.execute(
+        select(Record).where(Record.id.in_([lr.record_id for lr in lot_records]))
+    )).scalars()} if lot_records else {}
+    # Digitizing portal: where each unfinished record is, so a release or
+    # resubmit that's waiting on it can be chased (a record requeued into a
+    # batch nobody has assigned would otherwise only show as a count).
+    rework = (
+        await lot_service.rework_locations(db, list(lot_record_rows.values()))
+        if current_user.portal != Portal.customer else {}
+    )
+
     records_out = []
     for lr in lot_records:
-        record = await db.get(Record, lr.record_id)
+        record = lot_record_rows.get(lr.record_id)
         if record:
             task = qc_tasks.get(record.id)
             holder = holders.get(task.assigned_to) if task else None
@@ -133,6 +144,7 @@ async def get_lot(
                     "assigned_to": task.assigned_to,
                     "assigned_to_name": holder.full_name if holder else None,
                 } if task else None,
+                **({"rework": rework.get(record.id)} if current_user.portal != Portal.customer else {}),
             })
 
     rounds = await lot_service.list_qc_rounds(db, lot_id=lot.id)
