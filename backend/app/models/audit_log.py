@@ -60,6 +60,9 @@ class AuditAction(str, enum.Enum):
     # and confirmed a lot's verdict (lot entity).
     qc_mark_overridden = "qc_mark_overridden"
     qc_lot_decided = "qc_lot_decided"
+    # A customer QC reviewer changed a field of the record's data while
+    # reviewing it (qc_edit_service); old/new value hold the field's value.
+    qc_field_edited = "qc_field_edited"
 
 
 class AuditLog(Base):

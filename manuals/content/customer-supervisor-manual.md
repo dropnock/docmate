@@ -302,6 +302,7 @@ These settings belong to the **project**, not to one lot. A change applies to ev
 | **Sampling method** | **ISO 2859‑1 (computed):** DocMate works out the sample size and the acceptance numbers from the lot size, the AQLs and the lot's inspection level. **Manual rate:** you choose a percentage of the lot. |
 | **Quality requirement per class (AQL %)** | One AQL for each class: **Critical**, **Major** and **Minor**. Choose from 0.65 %, 1.0 %, 1.5 %, 2.5 %, 4.0 % and 6.5 %; critical can also be **Zero tolerance**. A lower AQL is stricter. The same AQLs apply at every inspection level; the level changes the sample size and acceptance numbers. |
 | **Classification agreement** | For each kind of error (**Missing data**, **Typographic error**, **Interpretation error**), whether it counts as **Major** or **Minor**. Errors in identifier fields are always critical. |
+| **QC reviewers may correct data** | **Yes** when your reviewers may correct a record's data while reviewing it (see [Corrections made by reviewers](#corrections-made-by-reviewers)). **Shown here only:** the digitization team sets it in the project's settings, and you're notified when it changes. |
 | **General inspection level** | Which column of ISO 2859‑1's table turns a lot's size into a sample size. **II (standard)** is the default. **III** draws larger samples (for example, a 1,000-record lot gets code letter K instead of J), **I** smaller ones. Applies to lots inspected from now on. **Shown here only:** the digitization team sets it in the project's settings, and you're notified when it changes ([Section 14](#14-notifications)). |
 | **Passes to reduce** | The number of accepted lots in a row after which the suggested level moves from tightened back to normal, or from normal to reduced |
 | **Failures to tighten** | The number of rejected lots in a row after which the suggested level moves from normal to tightened. Under reduced inspection, a single rejected lot suggests normal again. |
@@ -446,7 +447,7 @@ Before you confirm, check the defects the reviewers found. A reviewer can misrea
 ![The QC review](images/supervisor/24b_qc_review.png)
 
 - **The bar at the top** shows the defects found in each class against what the class allows (for example **Minor 3 / 1**: three found, one allowed), what the lot will do (**Lot will pass** or **Lot will fail**), how many records are rejected, and **Confirm decision**.
-- **The list on the left** shows the records with defects, each with how many it has and who reviewed it. Click **All** to see every sampled record.
+- **The list on the left** (**To review**) shows the records with defects or corrections, each with how many it has and who reviewed it. Click **All** to see every sampled record.
 - **The rest of the screen** shows the selected record's image and indexed data. Scroll down to **Field review** to see the reviewer's mark on each field, with the error type, class and note.
 
 **Step 3.** Click each record in turn and compare the marked fields with the image.
@@ -480,6 +481,18 @@ In the example, LT‑2026‑03 is still rejected after Dana's change. It was sam
 > - **You can't change the result directly.** It always follows the sampling plan applied to the marks as you leave them. To accept a lot, the marks themselves must be within the limits.
 > - **Confirming is final.** After it, the review opens read-only (as **QC results**), and records still rejected go back to the digitization team's QA for correction.
 > - **On a manual-rate project**, the review shows each record as **Passed** or **Rejected**. You can change a record's result, with a reason, in its **Record result** card.
+
+### Corrections made by reviewers
+
+On projects where your reviewers may correct data, the review also shows what they changed:
+
+- The bar at the top counts the **fields corrected by reviewers**, and the list on the left tags each record with how many fields were corrected. **To review** lists the records with defects or corrections; **All** lists every sampled record.
+- In **Field review**, a corrected field is shaded blue and tagged **Corrected by** *reviewer*, with the old value struck through and the new value beside it.
+- A correction stays in the data. If it hides a non-conformity (the team's entry was wrong and should count against the lot), click **Defective** on the field, choose what was wrong and give a reason, as for any change to a reviewer's mark. The reviewer's correction is kept either way.
+
+### The QC inspection report
+
+Once you've confirmed a lot's result, **QC report** on its row in the Lots page opens the report of your QC: the sampling plan and result, the defects by field, the records sent back with their defects and, at the bottom, **Fields corrected by QC reviewers**: each correction with the record, the field, the value before and after, who made it and the ruling on the field. The summary at the top gives the total number of corrected fields and how many were still ruled non-conforming. For a resubmitted lot, choose the round. **Print / Save as PDF** prints it. The digitization team sees the same report, without your reviewers' names.
 
 ### The QC field defect tabulation (ISO projects)
 

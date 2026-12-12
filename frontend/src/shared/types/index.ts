@@ -129,6 +129,9 @@ export interface AQLConfig {
   major_aql: number;
   minor_aql: number;
   error_classes: ErrorClasses;
+  /** Whether customer QC reviewers may correct a record's data while
+   * reviewing it — set by the digitization team in the project's settings. */
+  qc_agents_can_edit: boolean;
 }
 
 export type QcFieldStatus = "accepted" | "defective";
@@ -645,6 +648,19 @@ export interface QcReviewField {
   overridden_at: string | null;
   /** The mark that counts: override ?? reviewer. */
   effective: QcReviewMark;
+  /** The QC reviewer's correction to this field's value, if they made one. */
+  edit: QcFieldEditInfo | null;
+}
+
+/** A field a customer QC reviewer corrected while reviewing a record
+ * (backend qc_edit_service). */
+export interface QcFieldEditInfo {
+  field_key: string;
+  label: string;
+  value_before: unknown;
+  value_after: unknown;
+  edited_by: string | null;
+  edited_at: string | null;
 }
 
 export interface QcReviewRecord {
@@ -661,6 +677,10 @@ export interface QcReviewRecord {
   defect_count: number;
   overridden: boolean;
   fields: QcReviewField[];
+  /** Every field the QC reviewer corrected (also on fields[].edit when the
+   * field has a mark). */
+  edits: QcFieldEditInfo[];
+  edited_count: number;
 }
 
 /** GET /lots/{id}/qc-review — the customer QC supervisor's review of a lot. */
@@ -681,6 +701,8 @@ export interface QcReview {
   accuracy_rate: number | null;
   any_critical_defect: boolean | null;
   non_critical_defect_total: number | null;
+  /** Fields the QC reviewers corrected, across the sample. */
+  edited_field_count: number;
   records: QcReviewRecord[];
 }
 
@@ -747,4 +769,27 @@ export interface CustomerQcResults {
     result: "passed" | "rejected" | null;
     defects: CustomerQcDefect[];
   }[];
+  /** Fields the customer's QC reviewers corrected in this round. */
+  edited_field_count: number;
+  /** …of which the mark that counts is defective. */
+  edited_failed_count: number;
+  edited_record_count: number;
+  edits: CustomerQcEdit[];
+}
+
+export interface CustomerQcEdit {
+  record_id: number;
+  source_identifier: string | null;
+  field_key: string;
+  label: string;
+  value_before: unknown;
+  value_after: unknown;
+  /** The reviewer's name — for the customer only; null for the digitization team. */
+  edited_by: string | null;
+  edited_at: string | null;
+  /** The mark that counts on the field; null without field marks. */
+  result: QcFieldStatus | null;
+  severity: Severity | null;
+  /** The customer QC supervisor ruled the field non-conforming. */
+  failed_by_customer_supervisor: boolean;
 }

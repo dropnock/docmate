@@ -1206,16 +1206,22 @@ async def get_qc_review(
     """Everything the customer QC supervisor's review screen needs: every
     sampled record of the current round with the reviewer, their outcome,
     and per field the reviewer's mark, the supervisor's override and the
-    mark that counts; plus the provisional verdict."""
+    mark that counts, and the fields the reviewer corrected (with the value
+    before and after; qc_edit_service); plus the provisional verdict."""
     from app.models.user import User
+
+    from app.services import qc_edit_service
 
     lot = await _get_lot(db, lot_id, tenant_id)
     sampled = await _sampled(db, lot.id)
     marks = await _current_marks(db, lot, [r.id for r in sampled])
     tasks = await latest_qc_tasks(db, [r.id for r in sampled])
+    edits = await qc_edit_service.edits_for_records(
+        db, lot=lot, record_ids=[r.id for r in sampled], qc_round=lot.qc_round,
+    )
     user_ids = {t.assigned_to for t in tasks.values() if t.assigned_to} | {
         m.overridden_by for m in marks if m.overridden_by
-    }
+    } | {e.edited_by for es in edits.values() for e in es}
     users = {u.id: u for u in (await db.execute(select(User).where(User.id.in_(user_ids or {-1})))).scalars()}
 
     batch_ids = {t.batch_id for t in tasks.values()}
@@ -1238,6 +1244,19 @@ async def get_qc_review(
     for r in sampled:
         task = tasks.get(r.id)
         schema = schemas.get(doc_types.get(task.batch_id)) if task else None
+        # The QC reviewer's corrections to the data (qc_edit_service).
+        record_edits = [
+            {
+                "field_key": e.field_key,
+                "label": review_fields.label_for(schema, e.field_key),
+                "value_before": e.value_before,
+                "value_after": e.value_after,
+                "edited_by": users[e.edited_by].full_name if e.edited_by in users else None,
+                "edited_at": e.updated_at or e.created_at,
+            }
+            for e in edits.get(r.id, [])
+        ]
+        edit_by_key = {e["field_key"]: e for e in record_edits}
         fields = []
         for m in by_record.get(r.id, []):
             eff = defect_class_service.effective(m)
@@ -1252,6 +1271,7 @@ async def get_qc_review(
                 "overridden_by": users[m.overridden_by].full_name if m.overridden_by in users else None,
                 "overridden_at": m.overridden_at,
                 "effective": _mark_out(*eff),
+                "edit": edit_by_key.get(m.field_key),
             })
         reviewer_user = users.get(task.assigned_to) if task else None
         records.append({
@@ -1268,6 +1288,8 @@ async def get_qc_review(
             "defect_count": sum(1 for f in fields if f["effective"]["status"] == "defective"),
             "overridden": any(f["override"] for f in fields),
             "fields": fields,
+            "edits": record_edits,
+            "edited_count": len(record_edits),
         })
 
     result = await _tally(db, lot) if sampled else None
@@ -1289,6 +1311,7 @@ async def get_qc_review(
         "accuracy_rate": result["accuracy_rate"] if result else None,
         "any_critical_defect": result["any_critical_defect"] if result else None,
         "non_critical_defect_total": result["non_critical_defect_total"] if result else None,
+        "edited_field_count": sum(r["edited_count"] for r in records),
         "records": records,
     }
 

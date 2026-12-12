@@ -177,7 +177,17 @@ Zoom in close to check small or faint handwriting before deciding.
 
 ### The indexed data
 
-The right-hand side shows every field the team entered, laid out like the form they used. A red **\*** marks a required field. You can't change the data here. Your job is to judge it, not correct it: if something is wrong, the record goes back to the team to fix. A long value wraps onto as many lines as it needs, so you can always read a field in full, and you can select and copy its text.
+The right-hand side shows every field the team entered, laid out like the form they used. A red **\*** marks a required field. On most projects you can't change the data here. Your job is to judge it, not correct it: if something is wrong, the record goes back to the team to fix. A long value wraps onto as many lines as it needs, so you can always read a field in full, and you can select and copy its text.
+
+### Correcting the data (when your project allows it)
+
+The digitization team can let reviewers correct a record's data. When your project does, a banner says **You can correct this record's data**, and the fields can be edited while the review is in progress.
+
+- Change the value in the form. The header shows how many fields you've **corrected**, and in **Field review** each one is tagged **Corrected by you** with the value it had before.
+- A correction doesn't decide the field's mark: mark it as you judge it. Leave it **Accepted** for a slip you've put right, or mark it **Defective** if it should still count against the lot.
+- **Undo my corrections** puts the data back as it was.
+- Your corrections are saved when you press **Done** (or **Pass** / **Reject**). A required field can't be left empty. Leaving the record first discards them.
+- Each correction is recorded in the record's history under your name, with the old and new value. Your QC supervisor sees it when reviewing the lot and may still rule the field non-conforming. The QC report lists every correction.
 
 ---
 

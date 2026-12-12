@@ -15,7 +15,7 @@ from app.schemas.task import FieldResultIn
 from app.services import (
     aql_service, audit_service, hold_service, required_fields, staff_assignment_service, task_timing,
 )
-from app.services import review_fields
+from app.services import qc_edit_service, review_fields
 from app.services.lock_service import acquire_lock, release_lock
 
 
@@ -246,6 +246,13 @@ async def complete_task(
             performed_by=user_id,
         )
     elif task.task_type == TaskType.qc:
+        # A QC reviewer's corrections to the data, on projects that allow
+        # them (qc_edit_service) — before the marks, whose fields follow the
+        # record's data.
+        if indexed_data is not None:
+            await qc_edit_service.apply_edits(
+                db, task=task, record=record, indexed_data=indexed_data, user_id=user_id, tenant_id=tenant_id,
+            )
         # No-ops on manual-mode/no-config projects; on ISO-mode projects,
         # requires every field marked and none defective (a defective mark
         # here means the caller should have called fail_task instead — see
@@ -496,6 +503,7 @@ async def fail_task(
     reason: str,
     tenant_id: int,
     field_results: list[FieldResultIn] | None = None,
+    indexed_data: dict | None = None,
 ) -> Task:
     """Fail a QA or QC task. QA fail re-queues the record for rework; QC fail logs and checks lot."""
     from app.models.record_version import VersionReason
@@ -515,8 +523,13 @@ async def fail_task(
         await _check_not_flagged(db, record)
 
     if task.task_type == TaskType.qc:
-        # Validated before anything else in this function mutates state, so
-        # a rejected (422) submission never leaves the task/record half-updated.
+        # The reviewer's corrections first (qc_edit_service): the fields to
+        # mark follow the record's data. A 4xx from either rolls the whole
+        # request back.
+        if indexed_data is not None:
+            await qc_edit_service.apply_edits(
+                db, task=task, record=record, indexed_data=indexed_data, user_id=user_id, tenant_id=tenant_id,
+            )
         await _persist_qc_field_results(
             db, task=task, record=record, tenant_id=tenant_id,
             field_results=field_results, require_defective=True,

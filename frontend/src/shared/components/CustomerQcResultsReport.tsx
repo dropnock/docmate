@@ -6,13 +6,17 @@ import { formatApiError } from "@shared/api/errors";
 import { INSPECTION_LEVEL } from "@shared/components/InspectionLevelTag";
 import { ERROR_TYPE_LABEL, SEVERITIES, SEVERITY } from "@shared/components/DefectClasses";
 import { ClassTable } from "@shared/components/LotInspectionReport";
-import type { CustomerQcResults, ErrorType } from "@shared/types";
+import { formatFieldValue } from "@shared/reviewFields";
+import type { CustomerQcEdit, CustomerQcResults, ErrorType } from "@shared/types";
 
-/** The customer's decided QC results for a lot, for the digitizing
- * supervisor (backend customer_qc_report): the round's plan and result,
- * defects per field, and the records sent back with the defects that
- * count. Plain tables with inline styles, like LotInspectionReport, so
- * "Print / Save as PDF" prints what's on screen. */
+/** The customer's decided QC results for a lot (backend customer_qc_report),
+ * for the digitizing supervisor and — as the QC inspection report — the
+ * customer QC supervisor: the round's plan and result, defects per field,
+ * the records sent back with the defects that count, and the fields the QC
+ * reviewers corrected. Plain tables with inline styles, like
+ * LotInspectionReport, so "Print / Save as PDF" prints what's on screen. */
+
+export type ReportAudience = "digitizing" | "customer";
 
 const table: React.CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: 13, marginBottom: 16 };
 const th: React.CSSProperties = {
@@ -44,16 +48,31 @@ function ResultBadge({ report }: { report: CustomerQcResults }) {
   );
 }
 
-function Report({ report }: { report: CustomerQcResults }) {
+function EditRuling({ edit }: { edit: CustomerQcEdit }) {
+  if (edit.result === "defective") {
+    return (
+      <span style={{ color: "#B91C1C", fontWeight: 600 }}>
+        Non-conforming
+        {edit.severity ? ` (${SEVERITY[edit.severity].label.toLowerCase()})` : ""}
+        {edit.failed_by_customer_supervisor && <span style={{ ...muted, fontWeight: 400 }}> · ruled by the QC supervisor</span>}
+      </span>
+    );
+  }
+  if (edit.result === "accepted") return <span style={{ color: "#15803D" }}>Accepted as corrected</span>;
+  return <span style={muted}>—</span>;
+}
+
+function Report({ report, audience }: { report: CustomerQcResults; audience: ReportAudience }) {
+  const customer = audience === "customer";
   const sampled = report.records.length;
   const rejected = report.records.filter((r) => r.result === "rejected");
   const unknown = report.records.some((r) => r.result === null);
   const withDefects = report.fields.filter((f) => f.defective_count > 0);
   return (
     <>
-      <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>Customer QC Results</h2>
+      <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>{customer ? "QC Inspection Report" : "Customer QC Results"}</h2>
       <p style={{ fontSize: 13, ...muted, margin: "0 0 16px" }}>
-        QC round {report.qc_round} · as decided by the customer's QC supervisor
+        QC round {report.qc_round} · as decided by {customer ? "the QC supervisor" : "the customer's QC supervisor"}
       </p>
       <table style={table}>
         <tbody>
@@ -81,6 +100,15 @@ function Report({ report }: { report: CustomerQcResults }) {
           <tr>
             <td style={td}><strong>Released to customer</strong></td><td style={td}>{fmt(report.released_at)}</td>
             <td style={td}><strong>Decided</strong></td><td style={td}>{fmt(report.decided_at)}</td>
+          </tr>
+          <tr>
+            <td style={td}><strong>Fields corrected by QC reviewers</strong></td>
+            <td style={td} colSpan={3} data-report-edited-total={report.edited_field_count ?? 0}>
+              {(report.edited_field_count ?? 0) === 0
+                ? "None"
+                : `${report.edited_field_count} field${report.edited_field_count === 1 ? "" : "s"} in ${report.edited_record_count} record${report.edited_record_count === 1 ? "" : "s"}` +
+                  (report.iso ? ` · ${report.edited_failed_count} still ruled non-conforming` : "")}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -171,7 +199,7 @@ function Report({ report }: { report: CustomerQcResults }) {
                         {d.severity ? ` (${SEVERITY[d.severity].label.toLowerCase()})` : ""}
                         {d.note && <span style={muted}> “{d.note}”</span>}
                         {d.changed_by_customer_supervisor && (
-                          <span style={muted}> · set by the customer's QC supervisor</span>
+                          <span style={muted}> · set by {customer ? "the" : "the customer's"} QC supervisor</span>
                         )}
                       </div>
                     ))
@@ -182,11 +210,57 @@ function Report({ report }: { report: CustomerQcResults }) {
           </tbody>
         </table>
       )}
+
+      <h3 style={h3}>Fields corrected by QC reviewers</h3>
+      {(report.edits ?? []).length === 0 ? (
+        <p style={{ fontSize: 13, ...muted }}>No field was corrected during the QC review.</p>
+      ) : (
+        <>
+          <p style={{ fontSize: 13, margin: "0 0 8px" }}>
+            {report.edited_field_count} field{report.edited_field_count === 1 ? "" : "s"} corrected in{" "}
+            {report.edited_record_count} record{report.edited_record_count === 1 ? "" : "s"}. The corrections stay in the
+            delivered data{report.iso ? "; the ruling is the mark that counts on the field" : ""}.
+          </p>
+          <table style={table} data-report-edits>
+            <thead>
+              <tr>
+                <th style={th}>Record</th>
+                <th style={th}>Field</th>
+                <th style={th}>Before</th>
+                <th style={th}>After</th>
+                {customer && <th style={th}>Corrected by</th>}
+                {report.iso && <th style={th}>Ruling</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {report.edits.map((e) => (
+                <tr key={`${e.record_id}-${e.field_key}`} style={{ breakInside: "avoid" }}>
+                  <td style={td}>
+                    #{e.record_id}
+                    {e.source_identifier && <div style={muted}>{e.source_identifier}</div>}
+                  </td>
+                  <td style={td}>{e.label}</td>
+                  <td style={{ ...td, ...muted }}>{formatFieldValue(e.value_before)}</td>
+                  <td style={td}>{formatFieldValue(e.value_after)}</td>
+                  {customer && <td style={td}>{e.edited_by ?? "—"}</td>}
+                  {report.iso && <td style={td}><EditRuling edit={e} /></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </>
   );
 }
 
-export default function CustomerQcResultsReport({ lotId }: { lotId: number }) {
+export default function CustomerQcResultsReport({
+  lotId,
+  audience = "digitizing",
+}: {
+  lotId: number;
+  audience?: ReportAudience;
+}) {
   const printRef = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState<number | undefined>(undefined);
   const { data: report, isLoading, error } = useQuery({
@@ -206,7 +280,7 @@ export default function CustomerQcResultsReport({ lotId }: { lotId: number }) {
         `</head><body>${printRef.current.innerHTML}</body></html>`,
     );
     win.document.close();
-    win.document.title = `Customer QC results — ${report.lot_name} round ${report.qc_round}`;
+    win.document.title = `${audience === "customer" ? "QC inspection report" : "Customer QC results"} — ${report.lot_name} round ${report.qc_round}`;
     win.focus();
     win.print();
   };
@@ -230,7 +304,7 @@ export default function CustomerQcResultsReport({ lotId }: { lotId: number }) {
         <Button onClick={handlePrint}>Print / Save as PDF</Button>
       </Space>
       <div ref={printRef}>
-        <Report report={report} />
+        <Report report={report} audience={audience} />
       </div>
     </div>
   );

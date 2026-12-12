@@ -16,8 +16,8 @@ import {
   Typography,
   message,
 } from "antd";
-import { ArrowLeft, CheckCircle2, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, CheckCircle2, PencilLine, Undo2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RJSFSchema } from "@rjsf/utils";
 import api from "@shared/api/client";
@@ -28,9 +28,9 @@ import { useRecordImage } from "@shared/hooks/useRecordImage";
 import { useTaskHeartbeat } from "@shared/hooks/useTaskHeartbeat";
 import type { Batch, DocRecord, DocumentType, FieldResult, Task, UserRecord } from "@shared/types";
 import { FieldMarkControl, unclassedFields, type FieldMark } from "@shared/components/DefectClasses";
-import { reviewFields } from "@shared/reviewFields";
+import { changedFieldKeys, formatFieldValue, reviewFields, valueAt } from "@shared/reviewFields";
 import OpenSeadragonViewer from "@shared/components/ImageViewer/OpenSeadragonViewer";
-import SchemaForm from "@shared/components/SchemaForm";
+import SchemaForm, { type SchemaFormHandle } from "@shared/components/SchemaForm";
 import SplitWorkspace from "@shared/components/SplitWorkspace";
 import StatusDot from "@shared/components/StatusDot";
 
@@ -151,6 +151,16 @@ export default function QCWorkspace() {
   const [finished, setFinished] = useState<number[]>([]);
   // How the active record was reviewed before it was reopened, if it was.
   const [reopenedFrom, setReopenedFrom] = useState<string | null>(null);
+  // On projects that let QC reviewers correct data: the record's data as it
+  // was when this review began (read fresh when the task is started, so a
+  // correction made on an earlier pass is the starting point), and the
+  // form's data now. formKey remounts the form to undo the corrections.
+  const [base, setBase] = useState<{ taskId: number; data: Record<string, unknown> } | null>(null);
+  const [editedData, setEditedData] = useState<Record<string, unknown> | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const formRef = useRef<SchemaFormHandle>(null);
+  // Which task the field marks in state belong to (see the marks effect).
+  const marksFor = useRef<number | null>(null);
 
   // Fetch tasks assigned to me
   const { data: tasks, isLoading: tasksLoading } = useQuery<Task[]>({
@@ -207,12 +217,22 @@ export default function QCWorkspace() {
     enabled: !!batchData?.project_id,
   });
   const isIso = aqlConfig?.sampling_mode === "iso";
+  // The project lets QC reviewers correct the data (set by the digitization
+  // team); the form is editable while the review is in progress.
+  const canEdit = !!aqlConfig && "qc_agents_can_edit" in aqlConfig && aqlConfig.qc_agents_can_edit;
+  const editing = canEdit && activeTask?.status === "in_progress" && base?.taskId === activeTask.id;
+  const currentData = editing ? (editedData ?? base!.data) : record?.indexed_data;
+  const editedKeys = useMemo(
+    () => (editing && docType ? changedFieldKeys(docType.json_schema, base!.data, currentData) : []),
+    [editing, docType, base, currentData],
+  );
 
-  // The fields to mark follow the schema and this record's data: one per
-  // plain field, one per part of each list entry (shared/reviewFields.ts).
+  // The fields to mark follow the schema and this record's data (as the
+  // reviewer has corrected it): one per plain field, one per part of each
+  // list entry (shared/reviewFields.ts).
   const reviewFieldList = useMemo(
-    () => (docType && record ? reviewFields(docType.json_schema, record.indexed_data) : []),
-    [docType, record],
+    () => (docType && record ? reviewFields(docType.json_schema, currentData) : []),
+    [docType, record, currentData],
   );
   const reviewFieldsKey = reviewFieldList.map((f) => f.key).join("\u0000");
 
@@ -227,19 +247,25 @@ export default function QCWorkspace() {
   // Every field defaults to Accepted — the QC agent only has to flip the
   // ones they find defective, rather than affirmatively clicking "accept" on
   // every field of every record. Keyed on the field list, so the record's
-  // periodic refetch doesn't wipe marks already made.
+  // periodic refetch doesn't wipe marks already made; when the list changes
+  // on the same record (a corrected list gains or loses an entry) the marks
+  // already made are kept.
   useEffect(() => {
     if (!isIso || !docType || !record) return;
     if (reopenedFrom && !earlierMarksFetched) return;
     const earlier = new Map((earlierMarks ?? []).map((m) => [m.field_key, m]));
-    const initial: Record<string, FieldMark> = {};
-    for (const { key } of reviewFieldList) {
-      const m = earlier.get(key);
-      initial[key] = m
-        ? { status: m.status, error_type: m.error_type ?? undefined, note: m.note ?? undefined }
-        : { status: "accepted" };
-    }
-    setFieldMarks(initial);
+    const sameTask = marksFor.current === (activeTask?.id ?? null);
+    setFieldMarks((prev) => {
+      const next: Record<string, FieldMark> = {};
+      for (const { key } of reviewFieldList) {
+        const m = earlier.get(key);
+        next[key] = (sameTask ? prev[key] : undefined) ?? (m
+          ? { status: m.status, error_type: m.error_type ?? undefined, note: m.note ?? undefined }
+          : { status: "accepted" });
+      }
+      return next;
+    });
+    marksFor.current = activeTask?.id ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTask?.id, isIso, docType, reviewFieldsKey, earlierMarks, earlierMarksFetched, reopenedFrom]);
 
@@ -253,14 +279,28 @@ export default function QCWorkspace() {
     queryFn: () => api.get("/users/me").then((r) => r.data),
   });
 
+  /** Read the record afresh as the starting point for corrections (the
+   * cached copy may predate a correction made on an earlier pass). */
+  const loadBase = async (task: Task) => {
+    const fresh = await api.get<DocRecord>(`/records/${task.record_id}`).then((r) => r.data);
+    qc.setQueryData(["record", task.record_id], fresh);
+    setEditedData(null);
+    setFormKey((k) => k + 1);
+    setBase({ taskId: task.id, data: fresh.indexed_data ?? {} });
+  };
+
   const startMutation = useMutation({
     mutationFn: (task: Task) => api.post<Task>(`/tasks/${task.id}/start`),
     // Only GET /tasks/mine fills batch_status; keep the queue's.
-    onSuccess: (res, task) => {
+    onSuccess: async (res, task) => {
       setActiveTask({ ...res.data, batch_status: task.batch_status, flagged: task.flagged });
       qc.invalidateQueries({ queryKey: ["my-tasks"] });
-      qc.invalidateQueries({ queryKey: ["record", res.data.record_id] });
       qc.invalidateQueries({ queryKey: ["task-field-results", res.data.id] });
+      try {
+        await loadBase(res.data);
+      } catch {
+        qc.invalidateQueries({ queryKey: ["record", res.data.record_id] });
+      }
     },
     onError: (err: unknown) => {
       message.error(formatApiError(err, "Could not start task"));
@@ -274,7 +314,23 @@ export default function QCWorkspace() {
   const openTask = (task: Task) => {
     setReopenedFrom(isReviewed(task) ? task.status : null);
     setActiveTask(task);
+    setBase(null);
+    setEditedData(null);
+    marksFor.current = null;
     if (task.status !== "in_progress") startMutation.mutate(task);
+    else loadBase(task).catch(() => undefined);
+  };
+
+  /** The corrected data to send with the review, or null when nothing was
+   * changed (or the project doesn't allow corrections). */
+  const correctedData = () => (editing && editedKeys.length > 0 ? currentData ?? null : null);
+  /** Required fields the corrections left empty — the review can't be sent. */
+  const blockedByRequired = () => {
+    if (!correctedData()) return false;
+    const missing = formRef.current?.missingRequired() ?? [];
+    if (missing.length === 0) return false;
+    message.error(`Required fields have no value: ${missing.join("; ")}`);
+    return true;
   };
 
   /** After a review is submitted: on to the next record of the batch still
@@ -306,18 +362,17 @@ export default function QCWorkspace() {
   };
 
   const passMutation = useMutation({
-    mutationFn: (taskId: number) =>
-      api.post(`/tasks/${taskId}/complete`, { indexed_data: null }),
+    mutationFn: (taskId: number) => completeTask(taskId, { indexed_data: correctedData() }),
     onSuccess: () => {
       message.success("Record passed QC");
       advance();
     },
-    onError: () => message.error("Failed to complete task"),
+    onError: (err: unknown) => message.error(formatApiError(err, "Failed to complete task")),
   });
 
   const rejectMutation = useMutation({
     mutationFn: ({ taskId, reason }: { taskId: number; reason: string }) =>
-      api.post(`/tasks/${taskId}/fail`, { reason }),
+      failTask(taskId, { reason, indexed_data: correctedData() }),
     onSuccess: () => {
       message.success("Record rejected — your QC supervisor reviews it before it goes back for rework");
       setRejectModalOpen(false);
@@ -352,9 +407,9 @@ export default function QCWorkspace() {
       if (defective.length > 0) {
         const labels = new Map(reviewFieldList.map((f) => [f.key, f.label]));
         const reason = `${defective.length} field(s) marked defective: ${defective.map((f) => labels.get(f.field_key) ?? f.field_key).join(", ")}`;
-        return failTask(activeTask.id, { reason, field_results: fieldResults });
+        return failTask(activeTask.id, { reason, field_results: fieldResults, indexed_data: correctedData() });
       }
-      return completeTask(activeTask.id, { field_results: fieldResults });
+      return completeTask(activeTask.id, { field_results: fieldResults, indexed_data: correctedData() });
     },
     onSuccess: () => {
       message.success("QC review saved");
@@ -476,6 +531,22 @@ export default function QCWorkspace() {
         .filter((t) => t.record_id < activeTask.record_id && isReviewed(t))
         .sort((a, b) => b.record_id - a.record_id)[0];
   const leave = () => {
+    if (editedKeys.length > 0) {
+      Modal.confirm({
+        title: "Leave without saving your corrections?",
+        content: "Your changes to this record's data are only kept when you finish the review.",
+        okText: "Leave",
+        okButtonProps: { danger: true },
+        onOk: () => {
+          setEditedData(null);
+          setActiveTask(null);
+          setReopenedFrom(null);
+          if (inBatch) setSelectedBatchId(activeTask.batch_id);
+          qc.invalidateQueries({ queryKey: ["my-tasks"] });
+        },
+      });
+      return;
+    }
     setActiveTask(null);
     setReopenedFrom(null);
     if (inBatch) setSelectedBatchId(activeTask.batch_id);
@@ -500,6 +571,15 @@ export default function QCWorkspace() {
       )}
       {activeTask.status === "in_progress" && !isLockedByOther && (
         <Alert type="info" message="Record locked by you for QC review." banner />
+      )}
+      {editing && (
+        <Alert
+          type="info"
+          banner
+          icon={<PencilLine size={16} />}
+          showIcon
+          message="You can correct this record's data. Each change is recorded under your name and shown to your QC supervisor, who may still rule the field non-conforming."
+        />
       )}
       {reopenedFrom && (
         <Alert
@@ -570,7 +650,9 @@ export default function QCWorkspace() {
             loading={submitReviewMutation.isPending}
             disabled={!docType || unclassedFields(fieldMarks).length > 0}
             title={unclassedFields(fieldMarks).length > 0 ? "Choose what is wrong with each defective field" : undefined}
-            onClick={() => submitReviewMutation.mutate()}
+            onClick={() => {
+              if (!blockedByRequired()) submitReviewMutation.mutate();
+            }}
           >
             Done
           </Button>
@@ -580,13 +662,17 @@ export default function QCWorkspace() {
             <Button
               type="primary"
               loading={passMutation.isPending}
-              onClick={() => passMutation.mutate(activeTask.id)}
+              onClick={() => {
+                if (!blockedByRequired()) passMutation.mutate(activeTask.id);
+              }}
             >
               Pass
             </Button>
             <Button
               danger
-              onClick={() => setRejectModalOpen(true)}
+              onClick={() => {
+                if (!blockedByRequired()) setRejectModalOpen(true);
+              }}
             >
               Reject
             </Button>
@@ -625,11 +711,42 @@ export default function QCWorkspace() {
           }
           right={
             <div style={{ padding: 16, overflowY: "auto", height: "100%" }}>
-              <Typography.Title level={5}>Indexed Data</Typography.Title>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Typography.Title level={5} style={{ margin: 0 }}>Indexed Data</Typography.Title>
+                {editedKeys.length > 0 && (
+                  <>
+                    <Tag color="blue" data-qc-edited-count={editedKeys.length}>
+                      {editedKeys.length} field{editedKeys.length === 1 ? "" : "s"} corrected
+                    </Tag>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => {
+                        setEditedData(null);
+                        setFormKey((k) => k + 1);
+                      }}
+                    >
+                      Undo my corrections
+                    </Button>
+                  </>
+                )}
+              </div>
+              <div style={{ height: 8 }} />
               {record?.indexed_data ? (
                 <Card size="small">
-                  {docType ? (
+                  {docType && editing ? (
                     <SchemaForm
+                      key={`qc-edit-${activeTask.id}-${formKey}`}
+                      ref={formRef}
+                      schema={docType.json_schema as RJSFSchema}
+                      initialValues={base!.data}
+                      onSubmit={() => {}}
+                      onChange={setEditedData}
+                      formId={`qc-edit-${activeTask.record_id}`}
+                    />
+                  ) : docType ? (
+                    <SchemaForm
+                      key={`qc-view-${activeTask.id}`}
                       schema={docType.json_schema as RJSFSchema}
                       initialValues={record.indexed_data}
                       onSubmit={() => {}}
@@ -655,6 +772,14 @@ export default function QCWorkspace() {
                       {reviewFieldList.map((field) => (
                         <FieldMarkControl
                           key={field.key}
+                          extra={
+                            editedKeys.includes(field.key) ? (
+                              <div style={{ margin: "2px 0 6px", color: "#475569" }} data-qc-edited-field={field.key}>
+                                <Tag color="blue">Corrected by you</Tag>
+                                was “{formatFieldValue(valueAt(base?.data, field.key))}”
+                              </div>
+                            ) : undefined
+                          }
                           title={field.label}
                           isIdentifier={field.is_critical}
                           mark={fieldMarks[field.key] ?? { status: "accepted" }}

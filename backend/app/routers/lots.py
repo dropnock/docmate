@@ -477,14 +477,19 @@ async def get_customer_qc_results(
     lot_id: int,
     qc_round: int | None = None,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_roles("de_supervisor", "admin")),
+    current_user=Depends(require_roles("de_supervisor", "customer_supervisor", "admin")),
 ):
     """The customer's decided QC results for a lot (one round; the latest
-    decided by default), for the digitizing supervisor: the plan and
-    result, defects per field, and each sampled record with the defects
-    that count. See customer_qc_report."""
+    decided by default), for the digitizing supervisor and the customer QC
+    supervisor: the plan and result, defects per field, each sampled record
+    with the defects that count, and the fields QC reviewers corrected. The
+    customer sees their reviewers' names; the digitizing team doesn't. See
+    customer_qc_report."""
     lot = await _get_authorized_lot(db, lot_id, current_user)
-    return await customer_qc_report.build(db, lot_id=lot.id, tenant_id=current_user._tenant_id, qc_round=qc_round)
+    return await customer_qc_report.build(
+        db, lot_id=lot.id, tenant_id=current_user._tenant_id, qc_round=qc_round,
+        include_names=current_user.portal == Portal.customer,
+    )
 
 
 @router.get("/{lot_id}/inspection-report")

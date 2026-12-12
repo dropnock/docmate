@@ -13,6 +13,7 @@ class VersionReason(str, enum.Enum):
     rework_after_qa = "rework_after_qa"
     rework_after_customer_rejection = "rework_after_customer_rejection"
     supervisor_requeue = "supervisor_requeue"
+    qc_correction = "qc_correction"  # a customer QC reviewer corrected the data while reviewing it
 
 
 class RecordVersion(Base):

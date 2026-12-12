@@ -35,6 +35,9 @@ interface Props {
   // Notes shown under particular fields without blocking submit — the
   // defects a reworked record was sent back for (ReworkDefects.tsx).
   fieldNotes?: ErrorSchema;
+  // Called with the form's data after every change (the QC workspace shows
+  // which fields the reviewer has corrected as they go).
+  onChange?: (values: Record<string, unknown>) => void;
 }
 
 function humanize(key: string): string {
@@ -194,7 +197,7 @@ const READ_ONLY_WIDGETS = {
 };
 
 const SchemaForm = forwardRef<SchemaFormHandle, Props>(function SchemaForm(
-  { schema, initialValues, onSubmit, formId, readOnly, fieldNotes }: Props,
+  { schema, initialValues, onSubmit, formId, readOnly, fieldNotes, onChange }: Props,
   ref,
 ) {
   const processedSchema = useMemo(() => preprocessSchema(schema), [schema]);
@@ -236,7 +239,11 @@ const SchemaForm = forwardRef<SchemaFormHandle, Props>(function SchemaForm(
           schema={processedSchema}
           validator={validator}
           formData={formData}
-          onChange={({ formData: fd }) => setFormData(isObjectRecord(fd) ? fd : {})}
+          onChange={({ formData: fd }) => {
+            const next = isObjectRecord(fd) ? fd : {};
+            setFormData(next);
+            onChange?.(next);
+          }}
           uiSchema={uiSchema}
           onSubmit={({ formData: fd }) => onSubmit(isObjectRecord(fd) ? fd : formData)}
           customValidate={(fd, errors) => validateRequired(processedSchema, fd, errors)}

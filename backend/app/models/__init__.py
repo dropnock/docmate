@@ -14,6 +14,7 @@ from app.models.lot_inspection import (
 )
 from app.models.organization import Organization, OrgType
 from app.models.project import Project, S3BucketStatus
+from app.models.qc_field_edit import QcFieldEdit
 from app.models.qc_field_result import QcFieldResult, QcFieldStatus
 from app.models.record import Record, RecordStatus
 from app.models.notification import Notification, NotificationKind
@@ -43,7 +44,7 @@ __all__ = [
     "Lot", "LotQcRound", "LotRecord", "LotStatus",
     "LotInspection", "LotInspectionItem", "LotInspectionFieldResult",
     "LotInspectionStatus", "InspectionItemStatus",
-    "QcFieldResult", "QcFieldStatus",
+    "QcFieldResult", "QcFieldStatus", "QcFieldEdit",
     "AuditLog", "AuditAction", "AuditEntityType",
     "Task", "TaskType", "TaskStatus",
     "AQLConfig", "AQLStatus", "GeneralLevel", "SamplingMode",

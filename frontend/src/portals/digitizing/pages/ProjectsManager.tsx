@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Table, Button, Modal, Form, Input,
-  DatePicker, Select, message, Space, Row, Col, Divider, Typography, Drawer, Alert,
+  DatePicker, Select, message, Space, Row, Col, Divider, Typography, Drawer, Alert, Switch,
 } from "antd";
 import { Plus, FolderOpen, Pencil, History } from "lucide-react";
 import type { ColumnsType } from "antd/es/table";
@@ -75,6 +75,14 @@ function AqlFields() {
       >
         <Select options={GENERAL_LEVEL_OPTIONS} style={{ width: 200 }} data-aql-select="general-level" />
       </Form.Item>
+      <Form.Item
+        name="qc_agents_can_edit"
+        label="Customer QC reviewers may correct data"
+        valuePropName="checked"
+        tooltip="When on, the customer's QC reviewers can correct a record's data while reviewing it. Every correction is recorded in the record's history under the reviewer's name, shown to the customer's QC supervisor (who may still rule the field non-conforming), and counted and listed in the QC report. The customer's supervisors see this setting and are notified when it changes."
+      >
+        <Switch data-project-setting="qc-agents-can-edit" />
+      </Form.Item>
     </>
   );
 }
@@ -84,6 +92,7 @@ const CREATE_DEFAULTS = {
   major_aql: DEFAULT_CLASS_AQLS.major,
   minor_aql: DEFAULT_CLASS_AQLS.minor,
   general_level: "II",
+  qc_agents_can_edit: false,
 };
 
 export default function ProjectsManager({ onOpen }: Props) {
@@ -159,6 +168,7 @@ export default function ProjectsManager({ onOpen }: Props) {
         major_aql: cfg.major_aql,
         minor_aql: cfg.minor_aql,
         general_level: cfg.general_level ?? "II",
+        qc_agents_can_edit: !!cfg.qc_agents_can_edit,
       });
     } catch {
       message.error("Could not load the project's AQLs");

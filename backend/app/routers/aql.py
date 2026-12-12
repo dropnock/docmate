@@ -42,6 +42,7 @@ async def get_aql_status(
         major_aql=config.normal_aql,
         minor_aql=config.minor_aql,
         error_classes=defect_class_service.error_classes_of(config),
+        qc_agents_can_edit=bool(config.qc_agents_can_edit),
     )
 
 
@@ -59,6 +60,11 @@ async def update_aql_config(
         raise HTTPException(
             status_code=403,
             detail="The general inspection level is set by the digitizing team in the project's settings",
+        )
+    if "qc_agents_can_edit" in updates:
+        raise HTTPException(
+            status_code=403,
+            detail="Whether QC reviewers may correct data is set by the digitizing team in the project's settings",
         )
     config = await aql_service.update_config(
         db,
@@ -85,6 +91,7 @@ async def update_aql_config(
         major_aql=config.normal_aql,
         minor_aql=config.minor_aql,
         error_classes=defect_class_service.error_classes_of(config),
+        qc_agents_can_edit=bool(config.qc_agents_can_edit),
     )
 
 
