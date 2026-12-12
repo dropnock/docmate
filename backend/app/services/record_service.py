@@ -314,6 +314,163 @@ async def requeue_record(
     return record
 
 
+# Records a supervisor may mark qa_passed: waiting for QA, or sent back by
+# QA to an indexer. Anything else is either not indexed yet, already past
+# QA, or the customer's (qc_*): a customer-rejected record's correction
+# goes through QA.
+_MARKABLE_QA_PASSED = {RecordStatus.qa_pending, RecordStatus.qa_failed}
+
+
+async def mark_qa_passed(
+    db: AsyncSession,
+    *,
+    record_id: int,
+    supervisor_id: int,
+    tenant_id: int,
+    reason: str,
+) -> Record:
+    """The digitizing supervisor passes a record without (another) QA
+    review: one waiting for QA (qa_pending) or one QA sent back to an
+    indexer (qa_failed). The record's data is kept as it is.
+
+    Refused when the record is in a lot the customer holds (as requeue is),
+    is flagged, is being worked on (a task in progress: unlock or wait), or
+    misses a required field (the same check a QA pass makes). Its open QA
+    task is completed in the supervisor's name and a pending re-index task
+    is closed unassigned, so neither counts against an agent's figures. Its
+    batch completes when this was the last record waiting."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise HTTPException(status_code=422, detail="A reason is required")
+    record, batch, open_tasks = await _check_markable_qa_passed(db, record_id)
+    return await _apply_qa_passed(
+        db, record=record, batch=batch, open_tasks=open_tasks,
+        supervisor_id=supervisor_id, tenant_id=tenant_id, reason=reason,
+    )
+
+
+async def _check_markable_qa_passed(db: AsyncSession, record_id: int) -> tuple:
+    """mark_qa_passed's refusals; changes nothing. Returns the record, its
+    batch and its open tasks."""
+    from app.services import flag_service, required_fields
+    from app.models.document_type import DocumentType
+
+    record = await db.get(Record, record_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Record not found")
+    if record.status not in _MARKABLE_QA_PASSED:
+        why = {
+            RecordStatus.qa_passed: "it has already passed QA",
+            RecordStatus.qc_failed: "the customer rejected it — its correction goes through QA; "
+                                    "assign a QA agent to its QC Rework batch in Cabinet Assignment",
+        }.get(record.status, f"it is {record.status.value.replace('_', ' ')} — only records waiting "
+                             "for QA or sent back by QA can be marked QA passed")
+        raise HTTPException(status_code=409, detail=f"Record {record.id} can't be marked QA passed: {why}")
+    await _check_lot_allows_requeue(db, record)
+    batch = await db.get(Batch, record.batch_id) if record.batch_id else None
+    if batch is None or batch.status != BatchStatus.qa_review:
+        raise HTTPException(
+            status_code=409, detail=f"Record {record.id} can't be marked QA passed: its batch isn't in QA review",
+        )
+    if await flag_service.open_flag(db, record.id) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Record {record.id} is flagged for a supervisor — resolve or withdraw the flag first",
+        )
+    open_tasks = (await db.execute(
+        select(Task).where(
+            Task.record_id == record.id,
+            Task.status.in_([TaskStatus.pending, TaskStatus.in_progress]),
+        )
+    )).scalars().all()
+    busy = next((t for t in open_tasks if t.status == TaskStatus.in_progress), None)
+    if busy is not None:
+        who = await db.get(User, busy.assigned_to) if busy.assigned_to else None
+        raise HTTPException(
+            status_code=409,
+            detail=f"Record {record.id} is being worked on ({busy.task_type.value}"
+                   f"{f' by {who.full_name}' if who else ''}) — wait for them, or unlock it first",
+        )
+    doc_type = await db.get(DocumentType, batch.document_type_id)
+    schema = (doc_type.json_schema if doc_type else None) or {}
+    missing = required_fields.find_missing_required(schema, record.indexed_data or {})
+    if missing:
+        labels = [required_fields.describe_path(schema, p) for p in missing]
+        raise HTTPException(
+            status_code=422,
+            detail=f"Record {record.id} can't be marked QA passed: required fields have no value: "
+                   + "; ".join(labels),
+        )
+    return record, batch, open_tasks
+
+
+async def _apply_qa_passed(
+    db: AsyncSession, *, record: Record, batch: Batch, open_tasks: list, supervisor_id: int, tenant_id: int,
+    reason: str,
+) -> Record:
+    from app.services.task_service import _maybe_complete_batch
+
+    old_status = record.status
+    await release_lock(db, record=record, user_id=supervisor_id, tenant_id=tenant_id)
+    now = datetime.now(timezone.utc)
+    closed = []
+    for t in open_tasks:
+        before = {"status": t.status.value, "assigned_to": t.assigned_to}
+        if t.task_type == TaskType.qa:
+            t.status = TaskStatus.completed
+            t.assigned_to = supervisor_id
+        else:
+            # The re-index QA asked for, never started: closed, not counted.
+            t.status = TaskStatus.failed
+            t.assigned_to = None
+        t.completed_at = now
+        closed.append(t.id)
+        await audit_service.write_event(
+            db, tenant_id=tenant_id, entity_type=AuditEntityType.task, entity_id=t.id,
+            action=AuditAction.status_changed, performed_by=supervisor_id,
+            old_value=before,
+            new_value={"status": t.status.value, "assigned_to": t.assigned_to, "reason": "supervisor_marked_qa_passed"},
+        )
+
+    record.status = RecordStatus.qa_passed
+    await audit_service.write_event(
+        db, tenant_id=tenant_id, entity_type=AuditEntityType.record, entity_id=record.id,
+        action=AuditAction.marked_qa_passed, performed_by=supervisor_id,
+        old_value={"status": old_status.value},
+        new_value={"status": record.status.value},
+        metadata={"reason": reason, "batch_id": batch.id, "tasks_closed": closed},
+    )
+    await db.flush()
+    await _maybe_complete_batch(db, batch_id=batch.id, tenant_id=tenant_id)
+    await db.flush()
+    return record
+
+
+async def bulk_mark_qa_passed(
+    db: AsyncSession,
+    *,
+    record_ids: list[int],
+    supervisor_id: int,
+    tenant_id: int,
+    reason: str,
+) -> list[Record]:
+    """mark_qa_passed for each record, all or nothing: every record is
+    checked before any is changed."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise HTTPException(status_code=422, detail="A reason is required")
+    if not record_ids:
+        raise HTTPException(status_code=422, detail="No records given")
+    checked = [await _check_markable_qa_passed(db, rid) for rid in dict.fromkeys(record_ids)]
+    return [
+        await _apply_qa_passed(
+            db, record=record, batch=batch, open_tasks=open_tasks,
+            supervisor_id=supervisor_id, tenant_id=tenant_id, reason=reason,
+        )
+        for record, batch, open_tasks in checked
+    ]
+
+
 async def bulk_requeue_records(
     db: AsyncSession,
     *,

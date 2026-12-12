@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Input, Modal, Select, Space, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Input, Modal, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@shared/api/client";
@@ -14,6 +14,50 @@ const RECORD_STATUS_OPTIONS = [
 ];
 
 const PAGE_SIZE = 50;
+
+// Statuses a supervisor may mark QA passed: waiting for QA, or sent back by
+// QA to an indexer (record_service.mark_qa_passed).
+const MARKABLE_QA_PASSED = new Set(["qa_pending", "qa_failed"]);
+
+function MarkQaPassedModal({
+  count, onClose, onConfirm, loading,
+}: {
+  count: number;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+  loading: boolean;
+}) {
+  const [reason, setReason] = useState("");
+  return (
+    <Modal
+      title={`Mark ${count} record${count === 1 ? "" : "s"} QA passed?`}
+      open
+      onCancel={onClose}
+      onOk={() => onConfirm(reason.trim())}
+      okButtonProps={{ loading, disabled: !reason.trim() }}
+      okText="Mark QA passed"
+    >
+      <Alert
+        type="warning"
+        showIcon
+        style={{ marginBottom: 12 }}
+        message="These records skip QA review"
+        description={
+          "Their data is kept exactly as it is now. Their open QA task is closed in your name "
+          + "(a re-index QA asked for is cancelled), and the batch completes if they were the last "
+          + "records waiting. This is logged on each record with your reason."
+        }
+      />
+      <Input.TextArea
+        data-mark-qa-passed-reason
+        placeholder="Reason (required) — e.g. checked by the supervisor"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        rows={3}
+      />
+    </Modal>
+  );
+}
 
 function RequeueConfirmModal({
   target, count, onClose, onConfirm, loading,
@@ -58,6 +102,9 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [viewerRecordId, setViewerRecordId] = useState<number | null>(null);
   const [requeueTarget, setRequeueTarget] = useState<"indexing" | "qa" | null>(null);
+  const [markOpen, setMarkOpen] = useState(false);
+  // Status of each selected record seen, so Mark QA passed can say why it's off.
+  const [selectedStatus, setSelectedStatus] = useState<Record<number, string>>({});
 
   const { data, isLoading } = useQuery<RecordListResponse>({
     queryKey: ["project-records", projectId, status, filename, page],
@@ -87,11 +134,26 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
     onSuccess: (_data, { target }) => {
       message.success(`Sent ${selectedIds.length} record(s) back for ${target === "indexing" ? "re-indexing" : "QA"}`);
       setSelectedIds([]);
+      setSelectedStatus({});
       setRequeueTarget(null);
       invalidateList();
     },
     onError: (e: unknown) => message.error(formatApiError(e, "Failed to requeue records")),
   });
+
+  const markMutation = useMutation({
+    mutationFn: (reason: string) =>
+      api.post("/records/mark-qa-passed", { record_ids: selectedIds, reason }),
+    onSuccess: () => {
+      message.success(`Marked ${selectedIds.length} record(s) QA passed`);
+      setSelectedIds([]);
+      setSelectedStatus({});
+      setMarkOpen(false);
+      invalidateList();
+    },
+    onError: (e: unknown) => message.error(formatApiError(e, "Failed to mark records QA passed")),
+  });
+  const notMarkable = selectedIds.filter((id) => selectedStatus[id] && !MARKABLE_QA_PASSED.has(selectedStatus[id]));
 
   const exportMutation = useMutation({
     mutationFn: () =>
@@ -166,6 +228,20 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
         >
           Requeue → QA
         </Button>
+        <Tooltip
+          title={notMarkable.length > 0
+            ? `Only records waiting for QA (qa pending) or sent back by QA (qa failed) can be marked QA passed — `
+              + `${notMarkable.length} selected aren't`
+            : "Pass the selected records without a QA review"}
+        >
+          <Button
+            data-mark-qa-passed
+            disabled={selectedIds.length === 0 || notMarkable.length > 0}
+            onClick={() => setMarkOpen(true)}
+          >
+            Mark QA passed
+          </Button>
+        </Tooltip>
         <Button
           disabled={selectedIds.length === 0}
           loading={exportMutation.isPending}
@@ -189,7 +265,16 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
         dataSource={data?.items ?? []}
         rowSelection={{
           selectedRowKeys: selectedIds,
-          onChange: (keys) => setSelectedIds(keys as number[]),
+          preserveSelectedRowKeys: true,
+          onChange: (keys, rows) => {
+            setSelectedIds(keys as number[]);
+            setSelectedStatus((prev) => {
+              const next: Record<number, string> = {};
+              for (const k of keys as number[]) if (prev[k]) next[k] = prev[k];
+              for (const r of rows) if (r) next[r.id] = r.status;
+              return next;
+            });
+          },
         }}
         pagination={{
           current: page,
@@ -201,6 +286,15 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
       />
 
       <RecordViewerDrawer recordId={viewerRecordId} onClose={() => setViewerRecordId(null)} />
+
+      {markOpen && (
+        <MarkQaPassedModal
+          count={selectedIds.length}
+          loading={markMutation.isPending}
+          onClose={() => setMarkOpen(false)}
+          onConfirm={(reason) => markMutation.mutate(reason)}
+        />
+      )}
 
       {requeueTarget && (
         <RequeueConfirmModal

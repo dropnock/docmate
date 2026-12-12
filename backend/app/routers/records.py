@@ -13,7 +13,7 @@ from app.core.security import check_project_access, get_current_user, require_ro
 from app.models.record import Record
 from app.models.record_version import RecordVersion
 from app.schemas.batch import (
-    AuditEventOut, ExportRecordsRequest, RecordOut, RecordVersionOut, RequeueRecordsRequest, ReworkDefectsOut,
+    AuditEventOut, ExportRecordsRequest, MarkQaPassedRequest, RecordOut, RecordVersionOut, RequeueRecordsRequest, ReworkDefectsOut,
 )
 from app.services import audit_service, flag_service, record_service, rework_defects, s3_service
 from app.services.lock_service import release_lock
@@ -63,6 +63,24 @@ async def requeue_records(
     records = await record_service.bulk_requeue_records(
         db, record_ids=body.record_ids, target=body.target,
         supervisor_id=current_user.id, tenant_id=current_user._tenant_id, note=body.note,
+    )
+    await record_service.attach_task_attribution(db, records)
+    return records
+
+
+@router.post("/mark-qa-passed", response_model=list[RecordOut])
+async def mark_records_qa_passed(
+    body: MarkQaPassedRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_roles("de_supervisor", "admin")),
+):
+    """Supervisor passes records waiting for QA, or sent back by QA, without
+    a QA review (reason required). See record_service.mark_qa_passed."""
+    for rid in body.record_ids:
+        await _get_authorized_record(rid, db, current_user)
+    records = await record_service.bulk_mark_qa_passed(
+        db, record_ids=body.record_ids, supervisor_id=current_user.id,
+        tenant_id=current_user._tenant_id, reason=body.reason,
     )
     await record_service.attach_task_attribution(db, records)
     return records
