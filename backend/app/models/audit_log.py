@@ -60,6 +60,10 @@ class AuditAction(str, enum.Enum):
     # and confirmed a lot's verdict (lot entity).
     qc_mark_overridden = "qc_mark_overridden"
     qc_lot_decided = "qc_lot_decided"
+    # The customer QC supervisor reclassified a lot's marks against the
+    # document type's current identifier fields (lot entity;
+    # lot_service.reclassify_qc_marks).
+    qc_marks_reclassified = "qc_marks_reclassified"
 
 
 class AuditLog(Base):

@@ -8,8 +8,9 @@ import type { RJSFSchema } from "@rjsf/utils";
 import api from "@shared/api/client";
 import { formatApiError } from "@shared/api/errors";
 import {
-  decideLot, getQcReview, lotDetailKey, overrideQcMark, overrideRecordOutcome, qcReviewKey,
+  decideLot, getQcReview, lotDetailKey, overrideQcMark, overrideRecordOutcome, qcReviewKey, reclassifyQcMarks,
 } from "@shared/api/lots";
+import IdentifierWarning from "@shared/components/IdentifierWarning";
 import { useRecordImage } from "@shared/hooks/useRecordImage";
 import OpenSeadragonViewer from "@shared/components/ImageViewer/OpenSeadragonViewer";
 import SchemaForm from "@shared/components/SchemaForm";
@@ -164,6 +165,16 @@ export default function LotQcReview() {
     },
   });
 
+  const reclassifyMutation = useMutation({
+    mutationFn: () => reclassifyQcMarks(lotId),
+    onSuccess: (r) => {
+      invalidate();
+      setDrafts({});
+      message.success(`${r.marks_changed} mark(s) reclassified`);
+    },
+    onError: (e: unknown) => message.error(formatApiError(e, "Couldn't reclassify the marks")),
+  });
+
   const decideMutation = useMutation({
     mutationFn: () => decideLot(lotId),
     onSuccess: (lot) => {
@@ -265,6 +276,36 @@ export default function LotQcReview() {
               ? "The sample is still being reviewed. You can check the marks; changes open once every record is reviewed."
               : "This lot has been decided — the marks are read-only."
           }
+        />
+      )}
+
+      <IdentifierWarning types={review.document_types_without_identifiers} banner />
+      {review.stale_mark_count > 0 && (
+        <Alert
+          type="warning"
+          banner
+          data-stale-marks
+          message={
+            `${review.stale_mark_count} mark(s) were classed before the document type's identifier fields were changed, `
+            + "so their class (critical, major or minor) is out of date."
+          }
+          action={awaiting ? (
+            <Tooltip title={dirty ? "Save or discard your changes to this record first" : "Recompute their class; recorded in the lot's history"}>
+              <Button
+                size="small"
+                disabled={dirty}
+                loading={reclassifyMutation.isPending}
+                onClick={() => Modal.confirm({
+                  title: "Reclassify the marks?",
+                  content: "Each out-of-date mark keeps its status and error type and takes the class the current identifier fields give it. The verdict may change.",
+                  okText: "Reclassify",
+                  onOk: () => reclassifyMutation.mutateAsync(),
+                })}
+              >
+                Reclassify
+              </Button>
+            </Tooltip>
+          ) : undefined}
         />
       )}
 

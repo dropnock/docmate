@@ -139,6 +139,11 @@ async def get_lot(
     return {
         **LotOut.model_validate(lot).model_dump(),
         "records": records_out,
+        # Errors on these document types can never be critical: shown where
+        # an inspection or a customer sample is started.
+        "document_types_without_identifiers": await lot_service.document_types_without_identifiers(
+            db, [lr.record_id for lr in lot_records],
+        ),
         # Earlier customer QC rounds (failed, then resubmitted); the current
         # round is the lot's own fields.
         "qc_rounds": [LotQcRoundOut.model_validate(r).model_dump() for r in rounds],
@@ -343,6 +348,22 @@ async def override_record_outcome(
     result = await lot_service.override_record_outcome(
         db, lot_id=lot_id, record_id=record_id, passed=body.passed, note=body.note,
         user_id=current_user.id, tenant_id=current_user._tenant_id,
+    )
+    await db.commit()
+    return result
+
+
+@router.post("/{lot_id}/qc-review/reclassify")
+async def reclassify_qc_marks(
+    lot_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_roles("customer_supervisor", "admin")),
+):
+    """Reclassify the lot's marks against the document type's current
+    identifier fields (lot_service.reclassify_qc_marks)."""
+    await _get_authorized_lot(db, lot_id, current_user)
+    result = await lot_service.reclassify_qc_marks(
+        db, lot_id=lot_id, user_id=current_user.id, tenant_id=current_user._tenant_id,
     )
     await db.commit()
     return result

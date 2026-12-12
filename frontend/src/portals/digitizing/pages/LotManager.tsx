@@ -14,6 +14,7 @@ import { useCabinets } from "@shared/hooks/useCabinets";
 import LotHistory from "@shared/components/LotHistory";
 import LotInspectionReport from "@shared/components/LotInspectionReport";
 import LotQcRounds from "@shared/components/LotQcRounds";
+import IdentifierWarning from "@shared/components/IdentifierWarning";
 import StatusDot from "@shared/components/StatusDot";
 import HelpTip from "@shared/components/HelpTip";
 import InspectionLevelTag, { INSPECTION_LEVEL } from "@shared/components/InspectionLevelTag";
@@ -535,6 +536,7 @@ export default function LotManager({ projectId }: Props) {
                 />
               ) : (
                 <Space direction="vertical" style={{ marginBottom: 12, width: "100%" }}>
+                  <IdentifierWarning types={lotDetail.document_types_without_identifiers} digitizing />
                   <Space wrap align="center">
                     <Typography.Text>Inspection level</Typography.Text>
                     <HelpTip>

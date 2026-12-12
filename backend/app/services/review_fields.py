@@ -120,6 +120,26 @@ def review_fields(schema: dict | None, data: dict | None) -> list[ReviewField]:
     return out
 
 
+def has_identifiers(schema: dict | None) -> bool:
+    """Whether any field a reviewer marks can be an identifier: a top-level
+    property, or a part of a top-level object or of a top-level list's
+    entries, flagged x-critical (the same places review_fields reads)."""
+    if not isinstance(schema, dict):
+        return False
+    defs = _defs(schema)
+    for raw in _props(schema).values():
+        node = _resolve(raw, defs)
+        if _critical(node):
+            return True
+        items = _list_items(node, defs) if isinstance(node, dict) else None
+        holder = items if items is not None else (
+            node if isinstance(node, dict) and node.get("type") == "object" else None
+        )
+        if holder is not None and any(_critical(_resolve(p, defs)) for p in _props(holder).values()):
+            return True
+    return False
+
+
 def label_for(schema: dict | None, key: str) -> str:
     """Human label for a stored field key, from the schema alone (so marks
     keep their label after the record's data changes)."""

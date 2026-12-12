@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatApiError } from "@shared/api/errors";
 import { aqlConfigKey, getAqlConfig, getClassPlanPreview, updateAqlConfig } from "@shared/api/aql";
 import { applySample, getQcFieldResults, lotDetailKey, getLot, sendForRemediation } from "@shared/api/lots";
+import IdentifierWarning from "@shared/components/IdentifierWarning";
 import LotHistory from "@shared/components/LotHistory";
 import LotQcRounds from "@shared/components/LotQcRounds";
 import StatusDot from "@shared/components/StatusDot";
@@ -322,6 +323,11 @@ export default function LotSettingsDrawer({ lotId, projectId, isSupervisor, onCl
               Total records in lot: <strong>{totalRecords}</strong>
             </Typography.Text>
 
+            {notYetSampled && (
+              <div style={{ marginTop: 12 }}>
+                <IdentifierWarning types={lotDetail.document_types_without_identifiers} />
+              </div>
+            )}
             {notYetSampled ? (
               isIso ? (
                 <div style={{ marginTop: 12 }}>
