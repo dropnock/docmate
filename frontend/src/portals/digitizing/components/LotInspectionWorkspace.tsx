@@ -15,9 +15,10 @@ import OpenSeadragonViewer from "@shared/components/ImageViewer/OpenSeadragonVie
 import SchemaForm from "@shared/components/SchemaForm";
 import SplitWorkspace from "@shared/components/SplitWorkspace";
 import { reviewFields } from "@shared/reviewFields";
+import ReviewFieldMarks from "@shared/components/ReviewFieldMarks";
 import { INSPECTION_LEVEL } from "@shared/components/InspectionLevelTag";
 import {
-  ClassResultsTable, ClassTally, FieldMarkControl, classesAccepted, countBySeverity, unclassedFields,
+  ClassResultsTable, ClassTally, classesAccepted, countBySeverity, unclassedFields,
   type FieldMark,
 } from "@shared/components/DefectClasses";
 import type { ClassResults, DocRecord, DocumentType, FieldResult, InspectionItem } from "@shared/types";
@@ -309,19 +310,15 @@ export default function LotInspectionWorkspace({ lotId, inspectionId, onClose }:
                         {reviewFieldList.length === 0 && (
                           <Typography.Text type="secondary">This document type has no fields to review.</Typography.Text>
                         )}
-                        {reviewFieldList.map((field) => (
-                          <FieldMarkControl
-                            key={field.key}
-                            title={field.label}
-                            isIdentifier={field.is_critical}
-                            mark={marks[field.key] ?? { status: "accepted" }}
-                            onChange={(m) => setMarks((prev) => ({ ...prev, [field.key]: m }))}
-                            disabled={!inProgress}
-                            valueEmpty={field.empty}
-                            errorClasses={inspection.error_classes}
-                            notePlaceholder="Describe the error (shown on the inspection report)"
-                          />
-                        ))}
+                        <ReviewFieldMarks
+                          fields={reviewFieldList}
+                          marks={marks}
+                          onChange={(key, m) => setMarks((prev) => ({ ...prev, [key]: m }))}
+                          data={record?.indexed_data}
+                          disabled={!inProgress}
+                          errorClasses={inspection.error_classes}
+                          notePlaceholder="Describe the error (shown on the inspection report)"
+                        />
                         {inProgress && (
                           <Tooltip title={unclassed.length ? "Choose what is wrong with each defective field" : undefined}>
                             <Button

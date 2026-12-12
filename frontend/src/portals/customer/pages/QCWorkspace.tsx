@@ -27,7 +27,8 @@ import { completeTask, failTask, getTaskFieldResults, submitQcBatch } from "@sha
 import { useRecordImage } from "@shared/hooks/useRecordImage";
 import { useTaskHeartbeat } from "@shared/hooks/useTaskHeartbeat";
 import type { Batch, DocRecord, DocumentType, FieldResult, Task, UserRecord } from "@shared/types";
-import { FieldMarkControl, unclassedFields, type FieldMark } from "@shared/components/DefectClasses";
+import { unclassedFields, type FieldMark } from "@shared/components/DefectClasses";
+import ReviewFieldMarks from "@shared/components/ReviewFieldMarks";
 import { changedFieldKeys, formatFieldValue, reviewFields, valueAt } from "@shared/reviewFields";
 import OpenSeadragonViewer from "@shared/components/ImageViewer/OpenSeadragonViewer";
 import SchemaForm, { type SchemaFormHandle } from "@shared/components/SchemaForm";
@@ -768,28 +769,23 @@ export default function QCWorkspace() {
                   ) : reviewFieldList.length === 0 ? (
                     <Typography.Text type="secondary">This document type has no fields to review.</Typography.Text>
                   ) : (
-                    <Space direction="vertical" style={{ width: "100%" }} size={16}>
-                      {reviewFieldList.map((field) => (
-                        <FieldMarkControl
-                          key={field.key}
-                          extra={
-                            editedKeys.includes(field.key) ? (
-                              <div style={{ margin: "2px 0 6px", color: "#475569" }} data-qc-edited-field={field.key}>
-                                <Tag color="blue">Corrected by you</Tag>
-                                was “{formatFieldValue(valueAt(base?.data, field.key))}”
-                              </div>
-                            ) : undefined
-                          }
-                          title={field.label}
-                          isIdentifier={field.is_critical}
-                          mark={fieldMarks[field.key] ?? { status: "accepted" }}
-                          onChange={(m) => setFieldMarks((prev) => ({ ...prev, [field.key]: m }))}
-                          valueEmpty={field.empty}
-                          errorClasses={aqlConfig && "error_classes" in aqlConfig ? aqlConfig.error_classes : undefined}
-                          notePlaceholder="Note (optional)"
-                        />
-                      ))}
-                    </Space>
+                    <ReviewFieldMarks
+                      fields={reviewFieldList}
+                      marks={fieldMarks}
+                      onChange={(key, m) => setFieldMarks((prev) => ({ ...prev, [key]: m }))}
+                      data={currentData}
+                      highlighted={editedKeys}
+                      extra={(field) =>
+                        editedKeys.includes(field.key) ? (
+                          <div style={{ margin: "2px 0 6px", color: "#475569" }} data-qc-edited-field={field.key}>
+                            <Tag color="blue">Corrected by you</Tag>
+                            was “{formatFieldValue(valueAt(base?.data, field.key))}”
+                          </div>
+                        ) : undefined
+                      }
+                      errorClasses={aqlConfig && "error_classes" in aqlConfig ? aqlConfig.error_classes : undefined}
+                      notePlaceholder="Note (optional)"
+                    />
                   )}
                 </Card>
               )}
