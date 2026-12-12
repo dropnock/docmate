@@ -1298,10 +1298,14 @@ async def document_types_without_identifiers(db: AsyncSession, record_ids: list[
     identifier field: no error on them can be classed critical."""
     if not record_ids:
         return []
-    rows = (await db.execute(
-        select(DocumentType).join(Batch, Batch.document_type_id == DocumentType.id)
-        .join(Record, Record.batch_id == Batch.id)
+    # DISTINCT on the ids only: Postgres has no equality operator for the
+    # json column, so DISTINCT over whole DocumentType rows fails there.
+    ids = (await db.execute(
+        select(Batch.document_type_id).join(Record, Record.batch_id == Batch.id)
         .where(Record.id.in_(record_ids)).distinct()
+    )).scalars().all()
+    rows = (await db.execute(
+        select(DocumentType).where(DocumentType.id.in_([i for i in ids if i is not None] or [-1]))
     )).scalars().all()
     return sorted(
         ({"id": dt.id, "name": dt.name} for dt in rows if not review_fields.has_identifiers(dt.json_schema)),
