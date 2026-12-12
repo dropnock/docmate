@@ -189,7 +189,11 @@ export default function LotQcReview() {
     onSuccess: (r) => {
       invalidate();
       setDrafts({});
-      message.success(`${r.marks_changed} mark(s) reclassified`);
+      message.success(
+        r.defects_changed > 0
+          ? `Reclassified: ${r.defects_changed} defect(s) changed class`
+          : `Identifier flags updated on ${r.marks_changed} mark(s); no defect changed class`,
+      );
     },
     onError: (e: unknown) => message.error(formatApiError(e, "Couldn't reclassify the marks")),
   });
@@ -312,8 +316,11 @@ export default function LotQcReview() {
           banner
           data-stale-marks
           message={
-            `${review.stale_mark_count} mark(s) were classed before the document type's identifier fields were changed, `
-            + "so their class (critical, major or minor) is out of date."
+            "The document type's identifier fields changed after this sample was reviewed: "
+            + (review.stale_defect_count > 0
+              ? `${review.stale_defect_count} defect(s) have an out-of-date class (critical, major or minor). `
+              : "no defect's class is affected, ")
+            + `${review.stale_mark_count} mark(s) carry the old identifier flags.`
           }
           action={awaiting ? (
             <Tooltip title={dirty ? "Save or discard your changes to this record first" : "Recompute their class; recorded in the lot's history"}>

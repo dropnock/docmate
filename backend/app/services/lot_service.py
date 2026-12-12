@@ -1290,7 +1290,12 @@ async def reclassify_qc_marks(
         new_value={k: after.get(k) for k in ("accepted", "defects_by_class")},
         metadata={"qc_round": lot.qc_round, "marks_changed": len(changes), "changes": changes},
     )
-    return {"marks_changed": len(changes), "changes": changes, **after}
+    return {
+        "marks_changed": len(changes),
+        "defects_changed": sum(1 for c in changes if c["class_before"] != c["class_after"]),
+        "changes": changes,
+        **after,
+    }
 
 
 async def document_types_without_identifiers(db: AsyncSession, record_ids: list[int]) -> list[dict]:
@@ -1440,6 +1445,8 @@ async def get_qc_review(
         # (identifier fields ticked or unticked since they were made):
         # reclassify_qc_marks brings them in line.
         "stale_mark_count": len(stale),
+        # Of those, the defects (as they count now) whose class would change.
+        "stale_defect_count": sum(1 for m, _ in stale if defect_class_service.effective(m)[0] == "defective"),
         "document_types_without_identifiers": [{"id": i, "name": dt_names.get(i)} for i in without_ids],
         "records": records,
     }

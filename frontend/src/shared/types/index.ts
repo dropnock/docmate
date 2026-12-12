@@ -728,6 +728,8 @@ export interface QcReview {
   /** Marks made before the document type's current identifier fields were
    * set (or unset): POST /lots/{id}/qc-review/reclassify fixes their class. */
   stale_mark_count: number;
+  /** Of those, the defects whose class would change. */
+  stale_defect_count: number;
   /** Document types of the sample with no identifier field: none of their
    * errors can be critical. */
   document_types_without_identifiers: DocumentTypeRef[];

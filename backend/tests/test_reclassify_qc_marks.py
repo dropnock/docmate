@@ -66,9 +66,11 @@ class TestReclassify:
         review = await lot_service.get_qc_review(db, lot_id=lot.id, tenant_id=seed["tenant"].id)
         # Every sampled record's surname mark is out of date, not only the defective one.
         assert review["stale_mark_count"] == len(sampled)
+        assert review["stale_defect_count"] == 1  # only record 0's surname is a defect
 
         result = await _reclassify(db, seed, lot)
         assert result["marks_changed"] == len(sampled)
+        assert result["defects_changed"] == 1
         assert result["defects_by_class"] == {"critical": 1, "major": 0, "minor": 0}
         assert result["accepted"] is False
         mark = await _mark(db, sampled[0], "surname")
@@ -169,12 +171,13 @@ class TestApi:
         assert review["document_types_without_identifiers"] == [{"id": doc_type.id, "name": doc_type.name}]
         # dob was an identifier when it was marked accepted: its marks are now out of date.
         assert review["stale_mark_count"] == len(sampled)
+        assert review["stale_defect_count"] == 0  # the defect is on surname, never an identifier
         detail = (await client.get(f"/api/lots/{lot.id}", headers=h)).json()
         assert detail["document_types_without_identifiers"] == [{"id": doc_type.id, "name": doc_type.name}]
 
         r = await client.post(f"/api/lots/{lot.id}/qc-review/reclassify", headers=h)
         assert r.status_code == 200, r.text
-        assert r.json()["marks_changed"] == len(sampled)
+        assert r.json()["marks_changed"] == len(sampled) and r.json()["defects_changed"] == 0
         review = (await client.get(f"/api/lots/{lot.id}/qc-review", headers=h)).json()
         assert review["stale_mark_count"] == 0
 
