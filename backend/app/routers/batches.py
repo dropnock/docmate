@@ -156,6 +156,7 @@ async def list_records_for_project(
     project_id: int,
     status: list[RecordStatus] | None = Query(None),
     filename: str | None = Query(None),
+    lot_id: int | None = Query(None),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -170,8 +171,10 @@ async def list_records_for_project(
     check_project_access(project, current_user)
     records, total = await record_service.list_project_records(
         db, project_id=project_id, statuses=status, filename=filename, limit=limit, offset=offset,
+        lot_id=lot_id,
     )
     await record_service.attach_task_attribution(db, records)
+    await record_service.attach_lot(db, records)
     return {"items": records, "total": total}
 
 

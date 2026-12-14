@@ -143,3 +143,57 @@ class TestAttachTaskAttribution:
 
     async def test_empty_list_is_a_noop(self, db: AsyncSession, seed):
         await record_service.attach_task_attribution(db, [])  # must not raise
+
+
+class TestLotFilter:
+    """Review & Requeue picks records by lot: lot_id filters the list and every
+    row carries its lot (record_service.attach_lot)."""
+
+    async def _lot(self, db, seed, records):
+        from app.models.lot import Lot, LotRecord, LotStatus
+
+        lot = Lot(tenant_id=seed["tenant"].id, project_id=seed["project"].id, name="LT-1", status=LotStatus.draft)
+        db.add(lot)
+        await db.flush()
+        db.add_all([LotRecord(lot_id=lot.id, record_id=r.id) for r in records])
+        await db.flush()
+        return lot
+
+    async def test_lot_filter(self, db: AsyncSession, seed):
+        lot = await self._lot(db, seed, [seed["record"]])
+        records, total = await record_service.list_project_records(
+            db, project_id=seed["project"].id, statuses=None, filename=None, limit=100, offset=0, lot_id=lot.id,
+        )
+        assert [r.id for r in records] == [seed["record"].id]
+        assert total == 1
+
+    async def test_lot_filter_combines_with_status(self, db: AsyncSession, seed):
+        lot = await self._lot(db, seed, [seed["record"], seed["record2"]])
+        seed["record"].status = RecordStatus.qa_failed
+        seed["record2"].status = RecordStatus.indexed
+        await db.flush()
+        records, total = await record_service.list_project_records(
+            db, project_id=seed["project"].id, statuses=[RecordStatus.indexed], filename=None,
+            limit=100, offset=0, lot_id=lot.id,
+        )
+        assert [r.id for r in records] == [seed["record2"].id]
+        assert total == 1
+
+    async def test_api_filters_and_names_the_lot(self, db: AsyncSession, seed, client):
+        from tests.conftest import token
+
+        lot = await self._lot(db, seed, [seed["record2"]])
+        await db.commit()
+        headers = {"Authorization": f"Bearer {token(seed['supervisor'])}", "X-Portal": "digitizing"}
+        r = await client.get(f"/api/projects/{seed['project'].id}/records", params={"lot_id": lot.id}, headers=headers)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["total"] == 1
+        assert body["items"][0]["id"] == seed["record2"].id
+        assert body["items"][0]["lot_id"] == lot.id
+        assert body["items"][0]["lot_name"] == "LT-1"
+
+        r = await client.get(f"/api/projects/{seed['project'].id}/records", headers=headers)
+        by_id = {i["id"]: i for i in r.json()["items"]}
+        assert by_id[seed["record"].id]["lot_name"] is None
+        assert by_id[seed["record2"].id]["lot_name"] == "LT-1"

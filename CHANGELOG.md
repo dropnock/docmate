@@ -8,6 +8,11 @@ See `RELEASING.md` for how to cut a release.
 ## [Unreleased]
 
 ### Added
+- **Review & Requeue by lot.** Records Management → Review & Requeue has a
+  **Lot** filter and a Lot column. With a lot chosen, **Select all … in
+  <lot>** selects every record of the lot (or every one matching the status
+  and filename filters too), across all pages, ready to requeue, mark QA
+  passed or export.
 - **Supervisor can mark records QA passed.** Records Management → Review &
   Requeue → **Mark QA passed** passes records waiting for QA, or sent back
   by QA, without a QA review. A reason is required and logged on each

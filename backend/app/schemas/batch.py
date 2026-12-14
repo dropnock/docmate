@@ -58,6 +58,9 @@ class RecordOut(BaseModel):
     indexed_by_name: str | None = None
     qa_by_id: int | None = None
     qa_by_name: str | None = None
+    # The record's lot, if any — set by GET /projects/{id}/records.
+    lot_id: int | None = None
+    lot_name: str | None = None
     # Open flag for a supervisor (flag_service) — set by GET /batches/{id}/records.
     flagged: bool = False
     # Rejected by QA or customer QC, or requeued, at some point — set by
