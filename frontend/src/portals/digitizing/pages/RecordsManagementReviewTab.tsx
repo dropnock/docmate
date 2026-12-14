@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button, Input, Modal, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd";
+import { Alert, Button, Input, InputNumber, Modal, Select, Space, Table, Tag, Tooltip, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@shared/api/client";
@@ -65,25 +65,61 @@ function RequeueConfirmModal({
   target: "indexing" | "qa";
   count: number;
   onClose: () => void;
-  onConfirm: (note: string) => void;
+  onConfirm: (note: string, batchCount?: number) => void;
   loading: boolean;
 }) {
   const [note, setNote] = useState("");
+  const [batchCount, setBatchCount] = useState<number | null>(1);
   const label = target === "indexing" ? "re-indexing" : "a fresh QA pass";
+  const asksBatches = target === "qa" && count > 1;
+  const batches = Math.min(Math.max(batchCount ?? 1, 1), count);
+  const per = Math.floor(count / batches);
+  const spread = count % batches === 0
+    ? `${per} record${per === 1 ? "" : "s"} each`
+    : `${per}–${per + 1} records each`;
 
   return (
     <Modal
       title={`Send ${count} record${count === 1 ? "" : "s"} back for ${label}?`}
       open
       onCancel={onClose}
-      onOk={() => onConfirm(note)}
-      okButtonProps={{ loading }}
+      onOk={() => onConfirm(note, target === "qa" ? batches : undefined)}
+      okButtonProps={{ loading, disabled: asksBatches && !batchCount }}
       okText="Requeue"
     >
       <Typography.Paragraph type="secondary">
         Any active lock on these records will be released, and any in-progress task on
         them will be closed out. This action is logged.
       </Typography.Paragraph>
+      {asksBatches && (
+        <div style={{ marginBottom: 12 }} data-requeue-batches>
+          <Space>
+            <Typography.Text>QA batches to create</Typography.Text>
+            <InputNumber
+              data-requeue-batch-count
+              min={1}
+              max={count}
+              precision={0}
+              value={batchCount}
+              onChange={(v) => setBatchCount(v)}
+              style={{ width: 90 }}
+            />
+            <Typography.Text type="secondary" data-requeue-batch-spread>
+              {batches === 1 ? `one batch of ${count} records` : `${batches} batches, ${spread}`}
+            </Typography.Text>
+          </Space>
+          <Typography.Paragraph type="secondary" style={{ margin: "6px 0 0", fontSize: 12 }}>
+            Each batch gets one QA agent in Cabinet Assignment. Records from different cabinets or
+            document types always go in separate batches, so you may get more than you ask for.
+          </Typography.Paragraph>
+        </div>
+      )}
+      {target === "indexing" && count > 1 && (
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+          The records go back to their cabinet&apos;s unallocated records; Cabinet Assignment
+          batches them when you allocate them to indexers.
+        </Typography.Paragraph>
+      )}
       <Input.TextArea
         placeholder="Optional note (why this needs rework)"
         value={note}
@@ -150,14 +186,20 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
   const invalidateList = () => qc.invalidateQueries({ queryKey: ["project-records", projectId] });
 
   const requeueMutation = useMutation({
-    mutationFn: ({ target, note }: { target: "indexing" | "qa"; note: string }) =>
-      api.post("/records/requeue", {
+    mutationFn: ({ target, note, batchCount }: { target: "indexing" | "qa"; note: string; batchCount?: number }) =>
+      api.post<DocRecord[]>("/records/requeue", {
         record_ids: selectedIds,
         target,
         note: note || undefined,
+        batch_count: batchCount,
       }),
-    onSuccess: (_data, { target }) => {
-      message.success(`Sent ${selectedIds.length} record(s) back for ${target === "indexing" ? "re-indexing" : "QA"}`);
+    onSuccess: ({ data: records }, { target }) => {
+      const batches = new Set(records.map((r) => r.batch_id)).size;
+      message.success(
+        target === "indexing"
+          ? `Sent ${records.length} record(s) back for re-indexing`
+          : `Sent ${records.length} record(s) back for QA in ${batches} batch${batches === 1 ? "" : "es"}`,
+      );
       setSelectedIds([]);
       setSelectedStatus({});
       setRequeueTarget(null);
@@ -361,7 +403,7 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
           count={selectedIds.length}
           loading={requeueMutation.isPending}
           onClose={() => setRequeueTarget(null)}
-          onConfirm={(note) => requeueMutation.mutate({ target: requeueTarget, note })}
+          onConfirm={(note, batchCount) => requeueMutation.mutate({ target: requeueTarget, note, batchCount })}
         />
       )}
     </div>

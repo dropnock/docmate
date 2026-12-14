@@ -8,6 +8,11 @@ See `RELEASING.md` for how to cut a release.
 ## [Unreleased]
 
 ### Added
+- **Bulk requeue to QA asks how many batches.** Sending several records back
+  for QA from Review & Requeue now asks how many QA batches to make; the
+  records are shared out evenly (records of different cabinets or document
+  types always get separate batches). Before, each record got a batch of its
+  own, so requeuing a lot filled Cabinet Assignment with one-record batches.
 - **Review & Requeue by lot.** Records Management → Review & Requeue has a
   **Lot** filter and a Lot column. With a lot chosen, **Select all … in
   <lot>** selects every record of the lot (or every one matching the status

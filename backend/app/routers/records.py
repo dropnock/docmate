@@ -63,6 +63,7 @@ async def requeue_records(
     records = await record_service.bulk_requeue_records(
         db, record_ids=body.record_ids, target=body.target,
         supervisor_id=current_user.id, tenant_id=current_user._tenant_id, note=body.note,
+        batch_count=body.batch_count,
     )
     await record_service.attach_task_attribution(db, records)
     return records
