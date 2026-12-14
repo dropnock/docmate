@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@shared/api/client";
 import { formatApiError } from "@shared/api/errors";
 import RecordViewerDrawer from "@shared/components/RecordViewerDrawer";
-import type { DocRecord, RecordListResponse } from "@shared/types";
+import type { DocRecord, Lot, RecordListResponse } from "@shared/types";
 
 const RECORD_STATUS_OPTIONS = [
   "pending", "indexing", "indexed", "qa_pending", "qa_passed", "qa_failed",
@@ -98,6 +98,7 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
   const qc = useQueryClient();
   const [status, setStatus] = useState<string[]>([]);
   const [filename, setFilename] = useState("");
+  const [lotId, setLotId] = useState<number | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [viewerRecordId, setViewerRecordId] = useState<number | null>(null);
@@ -106,21 +107,45 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
   // Status of each selected record seen, so Mark QA passed can say why it's off.
   const [selectedStatus, setSelectedStatus] = useState<Record<number, string>>({});
 
+  const listParams = { status, filename: filename || undefined, lot_id: lotId };
   const { data, isLoading } = useQuery<RecordListResponse>({
-    queryKey: ["project-records", projectId, status, filename, page],
+    queryKey: ["project-records", projectId, status, filename, lotId, page],
     queryFn: () =>
       api
         .get(`/projects/${projectId}/records`, {
-          params: {
-            status,
-            filename: filename || undefined,
-            limit: PAGE_SIZE,
-            offset: (page - 1) * PAGE_SIZE,
-          },
+          params: { ...listParams, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE },
           paramsSerializer: { indexes: null },
         })
         .then((r) => r.data),
   });
+
+  const { data: lots = [] } = useQuery<Lot[]>({
+    queryKey: ["lots", projectId],
+    queryFn: () => api.get(`/lots/project/${projectId}`).then((r) => r.data),
+  });
+
+  // Every record the filters match, across all pages — the whole lot when
+  // only a lot is chosen.
+  const selectAllMutation = useMutation({
+    mutationFn: async () => {
+      const all: DocRecord[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data: pageData } = await api.get<RecordListResponse>(`/projects/${projectId}/records`, {
+          params: { ...listParams, limit: 500, offset },
+          paramsSerializer: { indexes: null },
+        });
+        all.push(...pageData.items);
+        if (pageData.items.length < 500 || all.length >= pageData.total) break;
+      }
+      return all;
+    },
+    onSuccess: (all) => {
+      setSelectedIds(all.map((r) => r.id));
+      setSelectedStatus(Object.fromEntries(all.map((r) => [r.id, r.status])));
+    },
+    onError: (e: unknown) => message.error(formatApiError(e, "Couldn't select the records")),
+  });
+  const chosenLot = lots.find((l) => l.id === lotId);
 
   const invalidateList = () => qc.invalidateQueries({ queryKey: ["project-records", projectId] });
 
@@ -179,6 +204,7 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
       render: (v: string | null, r) => v ?? r.source_identifier ?? `Record #${r.id}`,
     },
     { title: "Status", dataIndex: "status", render: (s: string) => <Tag>{s.replace(/_/g, " ")}</Tag> },
+    { title: "Lot", dataIndex: "lot_name", render: (v: string | null | undefined) => v ?? "—" },
     { title: "Indexed By", dataIndex: "indexed_by_name", render: (v: string | null) => v ?? "—" },
     { title: "QA'd By", dataIndex: "qa_by_name", render: (v: string | null) => v ?? "—" },
     {
@@ -206,6 +232,19 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
             // immediately once the box is empty rather than waiting on it.
             if (!e.target.value) { setFilename(""); setPage(1); }
           }}
+        />
+        <Select
+          data-lot-filter
+          showSearch
+          allowClear
+          placeholder="Filter by lot"
+          style={{ minWidth: 240 }}
+          optionFilterProp="label"
+          value={lotId}
+          onChange={(v: number | undefined) => { setLotId(v); setPage(1); }}
+          options={lots
+            .filter((l) => l.status !== "cancelled")
+            .map((l) => ({ value: l.id, label: `${l.name} · ${l.status.replace(/_/g, " ")}` }))}
         />
         <Select
           mode="multiple"
@@ -251,10 +290,30 @@ export default function RecordsManagementReviewTab({ projectId }: { projectId: n
         </Button>
       </Space>
 
-      {selectedIds.length > 0 && (
-        <Typography.Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
-          {selectedIds.length} record{selectedIds.length === 1 ? "" : "s"} selected
-        </Typography.Text>
+      {(selectedIds.length > 0 || (lotId !== undefined && (data?.total ?? 0) > 0)) && (
+        <Space style={{ marginBottom: 8 }} wrap>
+          {selectedIds.length > 0 && (
+            <Typography.Text type="secondary" data-selected-count>
+              {selectedIds.length} record{selectedIds.length === 1 ? "" : "s"} selected
+            </Typography.Text>
+          )}
+          {lotId !== undefined && (data?.total ?? 0) > 0 && (
+            <Button
+              size="small"
+              type="link"
+              data-select-lot
+              loading={selectAllMutation.isPending}
+              onClick={() => selectAllMutation.mutate()}
+            >
+              Select all {data?.total} {status.length || filename ? "matching records" : "records"} in {chosenLot?.name ?? "this lot"}
+            </Button>
+          )}
+          {selectedIds.length > 0 && (
+            <Button size="small" type="link" onClick={() => { setSelectedIds([]); setSelectedStatus({}); }}>
+              Clear selection
+            </Button>
+          )}
+        </Space>
       )}
 
       <Table

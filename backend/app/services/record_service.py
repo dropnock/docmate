@@ -71,6 +71,23 @@ async def attach_task_attribution(db: AsyncSession, records: list[Record]) -> No
         r.qa_by_id, r.qa_by_name = qa
 
 
+async def attach_lot(db: AsyncSession, records: list[Record]) -> None:
+    """Sets transient .lot_id/.lot_name on each Record: the lot it is in, if
+    any. One query."""
+    from app.models.lot import Lot, LotRecord
+
+    if not records:
+        return
+    rows = (await db.execute(
+        select(LotRecord.record_id, Lot.id, Lot.name)
+        .join(Lot, Lot.id == LotRecord.lot_id)
+        .where(LotRecord.record_id.in_([r.id for r in records]))
+    )).all()
+    by_record = {record_id: (lid, name) for record_id, lid, name in rows}
+    for r in records:
+        r.lot_id, r.lot_name = by_record.get(r.id, (None, None))
+
+
 # What "sent back" means: rejected by QA or by customer QC (audit events —
 # a rejection QA later re-passes unchanged leaves no version), or requeued by
 # a supervisor (its version reason). current_version alone can't tell this:
@@ -113,6 +130,7 @@ async def list_project_records(
     filename: str | None,
     limit: int,
     offset: int,
+    lot_id: int | None = None,
 ) -> tuple[list[Record], int]:
     """Project-wide (not batch-scoped) record list. Resolves each record's
     project via Cabinet.project_id first, falling back to Batch.project_id
@@ -124,7 +142,9 @@ async def list_project_records(
     original_filename OR source_identifier (the same fallback the frontend
     table's "Filename" column itself displays) — a plain substring match
     already lets a search like "invoice123" find "invoice123.pdf" with no
-    special extension-stripping needed."""
+    special extension-stripping needed.
+
+    lot_id keeps the records of that lot only (a record is in at most one)."""
     resolved_project_id = func.coalesce(Cabinet.project_id, Batch.project_id)
     base = (
         select(Record)
@@ -138,6 +158,12 @@ async def list_project_records(
         pattern = f"%{filename}%"
         base = base.where(
             or_(Record.original_filename.ilike(pattern), Record.source_identifier.ilike(pattern))
+        )
+    if lot_id is not None:
+        from app.models.lot import LotRecord
+
+        base = base.where(
+            Record.id.in_(select(LotRecord.record_id).where(LotRecord.lot_id == lot_id))
         )
 
     total = (await db.execute(

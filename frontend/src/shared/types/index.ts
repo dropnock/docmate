@@ -313,6 +313,9 @@ export interface DocRecord {
   indexed_by_name: string | null;
   qa_by_id: number | null;
   qa_by_name: string | null;
+  // The record's lot, if any — set by GET /projects/{id}/records.
+  lot_id?: number | null;
+  lot_name?: string | null;
   // Open flag for a supervisor — set by GET /batches/{id}/records.
   flagged?: boolean;
 }
