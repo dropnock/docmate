@@ -22,14 +22,15 @@ const table: React.CSSProperties = { width: "100%", borderCollapse: "collapse", 
 const th: React.CSSProperties = {
   textAlign: "left", padding: "6px 8px", borderBottom: "2px solid #CBD5E1", background: "#F1F5F9",
 };
-// overflow-wrap: anywhere lets a long unbroken value (a file identifier, a
-// reference) wrap, and lets the table shrink to the page instead of
-// running off it.
 const td: React.CSSProperties = {
-  padding: "6px 8px", borderBottom: "1px solid #E2E8F0", verticalAlign: "top", overflowWrap: "anywhere",
+  padding: "6px 8px", borderBottom: "1px solid #E2E8F0", verticalAlign: "top", overflowWrap: "break-word",
 };
+// In the fixed-layout tables of records and corrections: a long unbroken
+// value (a file identifier, a reference) wraps anywhere rather than running
+// off the dialog or the printed page.
+const wrapTd: React.CSSProperties = { ...td, overflowWrap: "anywhere" };
 // A field's value: line breaks kept, one list entry per line.
-const valueTd: React.CSSProperties = { ...td, whiteSpace: "pre-wrap" };
+const valueTd: React.CSSProperties = { ...wrapTd, whiteSpace: "pre-wrap" };
 const h3: React.CSSProperties = { fontSize: 15, margin: "20px 0 8px" };
 const muted: React.CSSProperties = { color: "#64748B" };
 
@@ -182,7 +183,12 @@ function Report({ report, audience }: { report: CustomerQcResults; audience: Rep
           : `${rejected.length} of ${sampled} sampled records were rejected and sent back; ${sampled - rejected.length} passed.`}
       </p>
       {rejected.length > 0 && (
-        <table style={table}>
+        <table style={{ ...table, tableLayout: "fixed" }}>
+          <colgroup>
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "26%" }} />
+            <col />
+          </colgroup>
           <thead>
             <tr>
               <th style={th}>Record</th>
@@ -194,8 +200,8 @@ function Report({ report, audience }: { report: CustomerQcResults; audience: Rep
             {rejected.map((r) => (
               <tr key={r.record_id} style={{ breakInside: "avoid" }}>
                 <td style={td}>#{r.record_id}</td>
-                <td style={td}>{r.source_identifier ?? r.original_filename ?? "—"}</td>
-                <td style={td}>
+                <td style={wrapTd}>{r.source_identifier ?? r.original_filename ?? "—"}</td>
+                <td style={wrapTd}>
                   {r.defects.length === 0 ? (
                     <span style={muted}>Rejected as a whole record</span>
                   ) : (
@@ -252,11 +258,11 @@ function Report({ report, audience }: { report: CustomerQcResults; audience: Rep
             <tbody>
               {report.edits.map((e) => (
                 <tr key={`${e.record_id}-${e.field_key}`} style={{ breakInside: "avoid" }}>
-                  <td style={td}>
+                  <td style={wrapTd}>
                     #{e.record_id}
                     {e.source_identifier && <div style={muted}>{e.source_identifier}</div>}
                   </td>
-                  <td style={td}>{e.label}</td>
+                  <td style={wrapTd}>{e.label}</td>
                   <td style={{ ...valueTd, ...muted }}>{formatValueReadable(e.value_before)}</td>
                   <td style={valueTd}>{formatValueReadable(e.value_after)}</td>
                   {customer && <td style={td}>{e.edited_by ?? "—"}</td>}
@@ -294,7 +300,7 @@ export default function CustomerQcResultsReport({
     win.document.write(
       `<!doctype html><html><head><meta charset="utf-8"><title></title>` +
         `<style>body{font-family:system-ui,sans-serif;color:#0F172A;margin:24px}@page{margin:16mm}` +
-        `td,th{overflow-wrap:anywhere}@media print{body{margin:0}}</style>` +
+        `@media print{body{margin:0}}</style>` +
         `</head><body>${printRef.current.innerHTML}</body></html>`,
     );
     win.document.close();
