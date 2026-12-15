@@ -163,6 +163,14 @@ export function overrideQcMark(
   return api.put(`/lots/${lotId}/qc-review/${recordId}/fields/${encodeURIComponent(fieldKey)}`, body).then((r) => r.data);
 }
 
+/** The QC supervisor corrects a non-conforming field's value (projects
+ * that let customer QC change data). */
+export function correctQcField(lotId: number, recordId: number, fieldKey: string, value: unknown) {
+  return api
+    .put<{ changed: string[] }>(`/lots/${lotId}/qc-review/${recordId}/data/${encodeURIComponent(fieldKey)}`, { value })
+    .then((r) => r.data);
+}
+
 /** Manual-rate lots: the supervisor's ruling on a whole record. */
 export function overrideRecordOutcome(lotId: number, recordId: number, passed: boolean, note?: string | null) {
   return api.put(`/lots/${lotId}/qc-review/${recordId}/outcome`, { passed, note }).then((r) => r.data);

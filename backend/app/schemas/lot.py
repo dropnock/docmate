@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from typing import Annotated, Literal
+from typing import Any, Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -90,6 +90,13 @@ class QcFieldResultsOut(BaseModel):
     acceptance_number: int | None
     classes: dict | None = None
     fields: list[FieldResultSummary]
+
+
+class CorrectFieldRequest(BaseModel):
+    """The customer QC supervisor's corrected value for one non-conforming
+    field (lot_service.correct_qc_field): text, a number, a group of parts
+    or a list, as the field is in the document type."""
+    value: Any = None
 
 
 class OverrideMarkRequest(BaseModel):

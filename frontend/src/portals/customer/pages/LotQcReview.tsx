@@ -8,7 +8,7 @@ import type { RJSFSchema } from "@rjsf/utils";
 import api from "@shared/api/client";
 import { formatApiError } from "@shared/api/errors";
 import {
-  decideLot, getQcReview, lotDetailKey, overrideQcMark, overrideRecordOutcome, qcReviewKey, reclassifyQcMarks,
+  correctQcField, decideLot, getQcReview, lotDetailKey, overrideQcMark, overrideRecordOutcome, qcReviewKey, reclassifyQcMarks,
 } from "@shared/api/lots";
 import IdentifierWarning from "@shared/components/IdentifierWarning";
 import { useRecordImage } from "@shared/hooks/useRecordImage";
@@ -18,7 +18,7 @@ import SplitWorkspace from "@shared/components/SplitWorkspace";
 import {
   ClassResultsTable, ClassTally, ERROR_TYPE_LABEL, FieldMarkControl, SeverityTag, type FieldMark,
 } from "@shared/components/DefectClasses";
-import { formatValueReadable, labelFor, reviewFields } from "@shared/reviewFields";
+import { formatValueReadable, labelFor, reviewFields, schemaAt, valueAt } from "@shared/reviewFields";
 import type {
   DocumentType, QcFieldEditInfo, QcReviewField, QcReviewMark, QcReviewRecord, Severity,
 } from "@shared/types";
@@ -64,11 +64,68 @@ function EditSummary({ edit }: { edit: QcFieldEditInfo }) {
   );
 }
 
+/** The QC supervisor corrects a non-conforming field: the field's own form
+ * control (text, choice, a group of parts, a list) from the document type. */
+function CorrectFieldModal({
+  label, schema, fieldKey, value, loading, onClose, onSave,
+}: {
+  label: string;
+  schema: unknown;
+  fieldKey: string;
+  value: unknown;
+  loading: boolean;
+  onClose: () => void;
+  onSave: (value: unknown) => void;
+}) {
+  const [draft, setDraft] = useState<unknown>(value);
+  const sub = schemaAt(schema, fieldKey);
+  const root = (schema && typeof schema === "object" ? schema : {}) as Record<string, unknown>;
+  // One-field form: the field's schema under "value", with the document
+  // type's definitions so its $refs resolve.
+  const formSchema = {
+    type: "object",
+    properties: { value: { ...(sub ?? { type: "string" }), title: label } },
+    ...(root.definitions ? { definitions: root.definitions } : {}),
+    ...(root.$defs ? { $defs: root.$defs } : {}),
+  } as RJSFSchema;
+  const changed = JSON.stringify(draft ?? null) !== JSON.stringify(value ?? null);
+  return (
+    <Modal
+      open
+      title={`Correct ${label}`}
+      onCancel={onClose}
+      onOk={() => onSave(draft)}
+      okText="Save correction"
+      okButtonProps={{ loading, disabled: !changed }}
+      width={640}
+      destroyOnClose
+    >
+      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+        The corrected value goes into the delivered data and is listed on the QC report with the value before. The
+        field stays non-conforming unless you also dismiss the defect.
+      </Typography.Paragraph>
+      <div style={{ marginBottom: 12, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "#475569" }}>
+        Now: {formatValueReadable(value)}
+      </div>
+      <div data-correct-form={fieldKey}>
+        <SchemaForm
+          schema={formSchema}
+          initialValues={{ value }}
+          onSubmit={(v) => onSave(v.value)}
+          onChange={(v) => setDraft(v.value)}
+          formId={`qc-correct-${fieldKey}`}
+        />
+      </div>
+    </Modal>
+  );
+}
+
 /** The customer QC supervisor's review of a lot whose sample has been fully
  * reviewed: every sampled record with the reviewer's marks, which they may
  * uphold, dismiss or change (with a reason). Fields the reviewer corrected
  * (on projects that allow it) are shown with the value before and after; the
- * supervisor may still mark such a field defective. The counts and the ISO verdict
+ * supervisor may still mark such a field defective. On those projects she may
+ * also correct a non-conforming field's value herself (Correct value). The counts and the ISO verdict
  * follow their changes; Confirm decision applies the verdict and sends the
  * records still rejected back for rework (lot_service.decide_lot). */
 export default function LotQcReview() {
@@ -81,6 +138,8 @@ export default function LotQcReview() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [recordDraft, setRecordDraft] = useState<{ passed: boolean; reason: string } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // The non-conforming field being corrected (its key).
+  const [correcting, setCorrecting] = useState<string | null>(null);
 
   const { data: review, isLoading, error } = useQuery({
     queryKey: qcReviewKey(lotId),
@@ -188,6 +247,21 @@ export default function LotQcReview() {
       message.error(formatApiError(e, "Couldn't save the changes"));
       invalidate();
     },
+  });
+
+  const correctMutation = useMutation({
+    mutationFn: ({ key, value }: { key: string; value: unknown }) =>
+      correctQcField(lotId, record!.record_id, key, value),
+    onSuccess: (r) => {
+      setCorrecting(null);
+      invalidate();
+      message.success(
+        r.changed.length === 0
+          ? "No change to save"
+          : "Value corrected. The field is still non-conforming unless you dismiss the defect.",
+      );
+    },
+    onError: (e: unknown) => message.error(formatApiError(e, "Couldn't save the correction")),
   });
 
   const reclassifyMutation = useMutation({
@@ -428,7 +502,8 @@ export default function LotQcReview() {
                       <Spin style={{ margin: 16 }} />
                     ) : (
                       <SchemaForm
-                        key={record.record_id}
+                        // Re-rendered when a correction changes the data.
+                        key={`${record.record_id}:${JSON.stringify(record.indexed_data)}`}
                         schema={docType.json_schema as RJSFSchema}
                         initialValues={record.indexed_data ?? {}}
                         onSubmit={() => {}}
@@ -520,6 +595,19 @@ export default function LotQcReview() {
                                   onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: { ...prev[key], reason: e.target.value } }))}
                                 />
                               )}
+                              {awaiting && review.can_correct_data && f.effective.status === "defective" && (
+                                <Tooltip title={dirty ? "Save or discard your changes to the marks first" : undefined}>
+                                  <Button
+                                    size="small"
+                                    style={{ marginTop: 8 }}
+                                    disabled={dirty}
+                                    data-correct-field={key}
+                                    onClick={() => setCorrecting(key)}
+                                  >
+                                    Correct value
+                                  </Button>
+                                </Tooltip>
+                              )}
                               {f.override && f.overridden_by && (
                                 <Typography.Text type="secondary" style={{ display: "block", marginTop: 4, fontSize: 12 }}>
                                   Changed by {f.overridden_by}
@@ -587,6 +675,18 @@ export default function LotQcReview() {
         </div>
       </div>
 
+      {correcting && record && docType && (
+        <CorrectFieldModal
+          key={`${record.record_id}-${correcting}`}
+          label={record.fields.find((x) => x.field_key === correcting)?.label || labelFor(docType.json_schema, correcting)}
+          schema={docType.json_schema}
+          fieldKey={correcting}
+          value={valueAt(record.indexed_data, correcting)}
+          loading={correctMutation.isPending}
+          onClose={() => setCorrecting(null)}
+          onSave={(value) => correctMutation.mutate({ key: correcting, value })}
+        />
+      )}
       <Modal
         title={`Confirm the decision on ${review.lot_name}`}
         open={confirmOpen}
