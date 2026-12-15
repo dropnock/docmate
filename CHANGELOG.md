@@ -7,6 +7,8 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-15
+
 ### Added
 - **QC supervisor can correct non-conforming fields.** On projects that let
   customer QC correct data, the QC supervisor reviewing a lot gets a
@@ -38,6 +40,12 @@ See `RELEASING.md` for how to cut a release.
   record; the open QA task closes in the supervisor's name.
 - **Filter batches in Cabinet Assignment.** The Batches table can be
   filtered by batch ID or name and by one or more statuses.
+
+- **Manuals updated.** Reviewer and supervisor manuals and workbooks cover the
+  long-list table and the QC supervisor's **Correct value**; the DE
+  supervisor manual covers the batch filter, Review & Requeue by lot, the QA
+  batch count, **Mark QA passed** and the list table in the outgoing
+  inspection.
 
 ### Fixed
 - **QC report: corrected values no longer run off the page.** In the QC
