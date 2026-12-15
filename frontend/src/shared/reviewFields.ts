@@ -201,6 +201,33 @@ export function changedFieldKeys(schema: unknown, before: unknown, after: unknow
 }
 
 /** A field value as short text, for "before → after" displays. */
+/** A value for people to read in reports: text as it is (line breaks kept),
+ * an object as "Part: value · Part: value", a list one entry per line
+ * ("1. Type: Mortgage · Reference: MTG-1"). formatFieldValue's JSON is for a
+ * single short cell; this is for values that may be long. */
+export function formatValueReadable(value: unknown): string {
+  if (!hasValue(value)) return "(empty)";
+  const partName = (k: string) => {
+    const words = k.replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
+  const inline = (v: unknown): string => {
+    if (!hasValue(v)) return "—";
+    if (typeof v === "string") return v;
+    if (typeof v === "number" || typeof v === "boolean") return String(v);
+    if (Array.isArray(v)) return v.filter(hasValue).map(inline).join("; ");
+    if (isNode(v)) {
+      return Object.entries(v).filter(([, x]) => hasValue(x)).map(([k, x]) => `${partName(k)}: ${inline(x)}`).join(" · ");
+    }
+    return String(v);
+  };
+  if (Array.isArray(value)) {
+    const items = value.filter(hasValue);
+    return items.length === 1 ? inline(items[0]) : items.map((v, i) => `${i + 1}. ${inline(v)}`).join("\n");
+  }
+  return inline(value);
+}
+
 export function formatFieldValue(value: unknown): string {
   if (!hasValue(value)) return "(empty)";
   if (typeof value === "string") return value;

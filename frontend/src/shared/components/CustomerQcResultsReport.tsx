@@ -6,7 +6,7 @@ import { formatApiError } from "@shared/api/errors";
 import { INSPECTION_LEVEL } from "@shared/components/InspectionLevelTag";
 import { ERROR_TYPE_LABEL, SEVERITIES, SEVERITY } from "@shared/components/DefectClasses";
 import { ClassTable } from "@shared/components/LotInspectionReport";
-import { formatFieldValue } from "@shared/reviewFields";
+import { formatValueReadable } from "@shared/reviewFields";
 import type { CustomerQcEdit, CustomerQcResults, ErrorType } from "@shared/types";
 
 /** The customer's decided QC results for a lot (backend customer_qc_report),
@@ -22,7 +22,14 @@ const table: React.CSSProperties = { width: "100%", borderCollapse: "collapse", 
 const th: React.CSSProperties = {
   textAlign: "left", padding: "6px 8px", borderBottom: "2px solid #CBD5E1", background: "#F1F5F9",
 };
-const td: React.CSSProperties = { padding: "6px 8px", borderBottom: "1px solid #E2E8F0", verticalAlign: "top" };
+// overflow-wrap: anywhere lets a long unbroken value (a file identifier, a
+// reference) wrap, and lets the table shrink to the page instead of
+// running off it.
+const td: React.CSSProperties = {
+  padding: "6px 8px", borderBottom: "1px solid #E2E8F0", verticalAlign: "top", overflowWrap: "anywhere",
+};
+// A field's value: line breaks kept, one list entry per line.
+const valueTd: React.CSSProperties = { ...td, whiteSpace: "pre-wrap" };
 const h3: React.CSSProperties = { fontSize: 15, margin: "20px 0 8px" };
 const muted: React.CSSProperties = { color: "#64748B" };
 
@@ -221,7 +228,17 @@ function Report({ report, audience }: { report: CustomerQcResults; audience: Rep
             {report.edited_record_count} record{report.edited_record_count === 1 ? "" : "s"}. The corrections stay in the
             delivered data{report.iso ? "; the ruling is the mark that counts on the field" : ""}.
           </p>
-          <table style={table} data-report-edits>
+          {/* Fixed layout: the columns keep their share of the page however
+              long a value is; Before and After split what's left. */}
+          <table style={{ ...table, tableLayout: "fixed" }} data-report-edits>
+            <colgroup>
+              <col style={{ width: "17%" }} />
+              <col style={{ width: "14%" }} />
+              <col />
+              <col />
+              {customer && <col style={{ width: "11%" }} />}
+              {report.iso && <col style={{ width: "14%" }} />}
+            </colgroup>
             <thead>
               <tr>
                 <th style={th}>Record</th>
@@ -240,8 +257,8 @@ function Report({ report, audience }: { report: CustomerQcResults; audience: Rep
                     {e.source_identifier && <div style={muted}>{e.source_identifier}</div>}
                   </td>
                   <td style={td}>{e.label}</td>
-                  <td style={{ ...td, ...muted }}>{formatFieldValue(e.value_before)}</td>
-                  <td style={td}>{formatFieldValue(e.value_after)}</td>
+                  <td style={{ ...valueTd, ...muted }}>{formatValueReadable(e.value_before)}</td>
+                  <td style={valueTd}>{formatValueReadable(e.value_after)}</td>
                   {customer && <td style={td}>{e.edited_by ?? "—"}</td>}
                   {report.iso && <td style={td}><EditRuling edit={e} /></td>}
                 </tr>
@@ -276,7 +293,8 @@ export default function CustomerQcResultsReport({
     // via document.title rather than string-built markup.
     win.document.write(
       `<!doctype html><html><head><meta charset="utf-8"><title></title>` +
-        `<style>body{font-family:system-ui,sans-serif;color:#0F172A;margin:24px}@page{margin:16mm}</style>` +
+        `<style>body{font-family:system-ui,sans-serif;color:#0F172A;margin:24px}@page{margin:16mm}` +
+        `td,th{overflow-wrap:anywhere}@media print{body{margin:0}}</style>` +
         `</head><body>${printRef.current.innerHTML}</body></html>`,
     );
     win.document.close();
