@@ -728,6 +728,9 @@ export interface QcReview {
   non_critical_defect_total: number | null;
   /** Fields the QC reviewers corrected, across the sample. */
   edited_field_count: number;
+  /** The project lets customer QC change data: the supervisor may correct
+   * non-conforming fields (PUT /lots/{id}/qc-review/{record}/data/{key}). */
+  can_correct_data?: boolean;
   /** Marks made before the document type's current identifier fields were
    * set (or unset): POST /lots/{id}/qc-review/reclassify fixes their class. */
   stale_mark_count: number;

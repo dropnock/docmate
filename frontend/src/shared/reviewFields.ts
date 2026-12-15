@@ -136,6 +136,24 @@ export function reviewAsTable(schema: unknown, listKey: string, entries: number)
   return entries >= REVIEW_TABLE_MIN_ENTRIES;
 }
 
+/** The schema of the value a review field key points at ("encumbrances/2/kind"
+ * → the kind part of an encumbrance), $refs resolved; null when the schema
+ * has no such field. Root definitions are kept so nested $refs still resolve. */
+export function schemaAt(schema: unknown, key: string): Node | null {
+  if (!isNode(schema)) return null;
+  const defs = defsOf(schema);
+  let node: unknown = schema;
+  for (const raw of key.split("/")) {
+    const seg = unescape(raw);
+    const n = resolve(node, defs);
+    if (!isNode(n)) return null;
+    node = /^\d+$/.test(seg) && n.type === "array" ? n.items : props(n)[seg];
+    if (node === undefined) return null;
+  }
+  const out = resolve(node, defs);
+  return isNode(out) ? out : null;
+}
+
 // Label for a stored field key from the schema alone, so a mark keeps its
 // label after the record's data changes (and for marks made before fields
 // were split per list entry, e.g. a whole "caveators" list).

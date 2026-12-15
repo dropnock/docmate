@@ -1085,6 +1085,47 @@ async def override_qc_mark(
     return await _judge(db, lot)
 
 
+async def correct_qc_field(
+    db: AsyncSession,
+    *,
+    lot_id: int,
+    record_id: int,
+    field_key: str,
+    value,
+    user_id: int,
+    tenant_id: int,
+) -> dict:
+    """The customer QC supervisor corrects the value of a non-conforming
+    field (one whose mark that counts is defective) while reviewing the
+    lot, on projects that let customer QC change data
+    (qc_edit_service.apply_supervisor_edit). The correction goes into the
+    delivered data; the ruling on the field is unchanged — the defect was
+    found, so it still counts unless she dismisses it."""
+    from app.services import qc_edit_service
+
+    lot = await _review_lot(db, lot_id, tenant_id)
+    if lot.acceptance_number is None:
+        raise HTTPException(status_code=409, detail="This lot was sampled at a manual rate; it has no field marks")
+    record = await _sampled_record(db, lot, record_id)
+    marks = await _current_marks(db, lot, [record.id])
+    mark = next((m for m in marks if m.field_key == field_key), None)
+    if mark is None:
+        raise HTTPException(status_code=404, detail=f"No QC mark for field {field_key!r} on this record")
+    if defect_class_service.effective(mark)[0] != "defective":
+        raise HTTPException(status_code=409, detail="Only a field marked non-conforming can be corrected here")
+    task = (await latest_qc_tasks(db, [record.id])).get(record.id)
+    if task is None:
+        raise HTTPException(status_code=409, detail="The record has no QC review to attach the correction to")
+    batch = await db.get(Batch, task.batch_id)
+    doc_type = await db.get(DocumentType, batch.document_type_id) if batch else None
+    keys = await qc_edit_service.apply_supervisor_edit(
+        db, task=task, record=record, schema=(doc_type.json_schema if doc_type else None) or {},
+        field_key=field_key, value=value, user_id=user_id, tenant_id=tenant_id,
+    )
+    await db.flush()
+    return {"changed": keys}
+
+
 async def override_record_outcome(
     db: AsyncSession,
     *,
@@ -1441,6 +1482,9 @@ async def get_qc_review(
         "any_critical_defect": result["any_critical_defect"] if result else None,
         "non_critical_defect_total": result["non_critical_defect_total"] if result else None,
         "edited_field_count": sum(r["edited_count"] for r in records),
+        # The project lets customer QC change data: the supervisor may
+        # correct non-conforming fields (correct_qc_field).
+        "can_correct_data": await qc_edit_service.project_allows_edits(db, lot.project_id),
         # Marks whose identifier flag no longer matches the document type
         # (identifier fields ticked or unticked since they were made):
         # reclassify_qc_marks brings them in line.

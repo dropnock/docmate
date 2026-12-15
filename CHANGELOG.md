@@ -8,6 +8,12 @@ See `RELEASING.md` for how to cut a release.
 ## [Unreleased]
 
 ### Added
+- **QC supervisor can correct non-conforming fields.** On projects that let
+  customer QC correct data, the QC supervisor reviewing a lot gets a
+  **Correct value** button on every field marked non-conforming. The
+  corrected value goes into the delivered data, is logged on the record and
+  listed on the QC report with the value before; the field stays
+  non-conforming unless she also dismisses the defect.
 - **Bulk requeue to QA asks how many batches.** Sending several records back
   for QA from Review & Requeue now asks how many QA batches to make; the
   records are shared out evenly (records of different cabinets or document
