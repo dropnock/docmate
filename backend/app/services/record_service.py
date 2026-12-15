@@ -253,6 +253,14 @@ async def requeue_record(
     existing "Assign QA Agent" control (for qa_review batches) can find it.
     Requires record.batch_id, to copy document_type_id/cabinet_id from.
     """
+    record = await _check_requeue(db, record_id, target)
+    return await _apply_requeue(
+        db, record=record, target=target, supervisor_id=supervisor_id, tenant_id=tenant_id, note=note,
+    )
+
+
+async def _check_requeue(db: AsyncSession, record_id: int, target: Literal["indexing", "qa"]) -> Record:
+    """requeue_record's refusals; changes nothing."""
     record = await db.get(Record, record_id)
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
@@ -267,6 +275,40 @@ async def requeue_record(
             status_code=400,
             detail="Record has no associated batch — nothing to copy a rework batch from",
         )
+    return record
+
+
+async def _new_recheck_batch(db: AsyncSession, *, original_batch: Batch, record: Record) -> Batch:
+    """An empty qa_review batch shaped like the record's current batch, for
+    records sent back for a fresh QA pass."""
+    batch = Batch(
+        project_id=original_batch.project_id,
+        # A QC Rework batch made before rework batches took the record's
+        # cabinet has none; Cabinet Assignment only lists a cabinet's batches.
+        cabinet_id=original_batch.cabinet_id or record.cabinet_id,
+        document_type_id=original_batch.document_type_id,
+        name="",
+        batch_type=BatchType.indexing,
+        status=BatchStatus.qa_review,
+    )
+    db.add(batch)
+    await db.flush()
+    return batch
+
+
+async def _apply_requeue(
+    db: AsyncSession,
+    *,
+    record: Record,
+    target: Literal["indexing", "qa"],
+    supervisor_id: int,
+    tenant_id: int,
+    note: str | None,
+    rework_batch: Batch | None = None,
+) -> Record:
+    """Requeues a record _check_requeue passed. For target="qa" the record
+    goes into rework_batch, or into a new one-record batch when none is
+    given."""
     old_status = record.status
 
     # Force-unlock unconditionally — same escape hatch as POST
@@ -306,20 +348,10 @@ async def requeue_record(
         action = AuditAction.requeued_for_indexing
         new_value = {"status": record.status.value}
     else:
-        original_batch = await db.get(Batch, record.batch_id)
-        rework_batch = Batch(
-            project_id=original_batch.project_id,
-            # A QC Rework batch made before rework batches took the record's
-            # cabinet has none; Cabinet Assignment only lists a cabinet's batches.
-            cabinet_id=original_batch.cabinet_id or record.cabinet_id,
-            document_type_id=original_batch.document_type_id,
-            name="",
-            batch_type=BatchType.indexing,
-            status=BatchStatus.qa_review,
-        )
-        db.add(rework_batch)
-        await db.flush()
-        rework_batch.name = f"Supervisor QA Recheck {rework_batch.id} — Record {record.id}"
+        if rework_batch is None:
+            original_batch = await db.get(Batch, record.batch_id)
+            rework_batch = await _new_recheck_batch(db, original_batch=original_batch, record=record)
+            rework_batch.name = f"Supervisor QA Recheck {rework_batch.id} — Record {record.id}"
         record.batch_id = rework_batch.id
         record.status = RecordStatus.qa_pending
         db.add(Task(
@@ -505,16 +537,66 @@ async def bulk_requeue_records(
     supervisor_id: int,
     tenant_id: int,
     note: str | None = None,
+    batch_count: int | None = None,
 ) -> list[Record]:
-    """Same shape as task_service.bulk_reassign — loops the single-record op
-    per id (see requeue_record docstring for per-target behavior)."""
-    return [
-        await requeue_record(
-            db, record_id=rid, target=target, supervisor_id=supervisor_id,
-            tenant_id=tenant_id, note=note,
-        )
-        for rid in record_ids
-    ]
+    """Requeues several records (see requeue_record for each target). Every
+    record is checked before any is changed, so one refusal leaves them all
+    as they were.
+
+    target="qa" with batch_count spreads the records over that many new
+    qa_review batches instead of one batch per record. A batch holds one
+    cabinet's records of one document type, so records from several get at
+    least a batch each: the count is raised to the number of such groups
+    (and capped at the number of records), and the batches are shared out
+    between the groups by size, each group's records split as evenly as
+    possible in id order."""
+    ids = list(dict.fromkeys(record_ids))
+    records = [await _check_requeue(db, rid, target) for rid in ids]
+
+    if target != "qa" or not batch_count:
+        return [
+            await _apply_requeue(
+                db, record=r, target=target, supervisor_id=supervisor_id, tenant_id=tenant_id, note=note,
+            )
+            for r in records
+        ]
+    if batch_count < 1:
+        raise HTTPException(status_code=422, detail="Number of batches must be at least 1")
+
+    # Group by what a batch is: project, cabinet, document type.
+    groups: dict[tuple, list[tuple[Record, Batch]]] = {}
+    for r in records:
+        original = await db.get(Batch, r.batch_id)
+        key = (original.project_id, original.cabinet_id or r.cabinet_id, original.document_type_id)
+        groups.setdefault(key, []).append((r, original))
+    sizes = {k: len(v) for k, v in groups.items()}
+    total = min(max(batch_count, len(groups)), len(records))
+    share = {k: 1 for k in groups}
+    for _ in range(total - len(groups)):
+        # Next batch to the group with the most records per batch.
+        k = max((k for k in groups if share[k] < sizes[k]), key=lambda k: sizes[k] / share[k])
+        share[k] += 1
+
+    out: dict[int, Record] = {}
+    for key, members in groups.items():
+        members.sort(key=lambda m: m[0].id)
+        n, parts = len(members), share[key]
+        start = 0
+        for i in range(parts):
+            size = n // parts + (1 if i < n % parts else 0)
+            chunk = members[start:start + size]
+            start += size
+            batch = await _new_recheck_batch(db, original_batch=chunk[0][1], record=chunk[0][0])
+            batch.name = (
+                f"Supervisor QA Recheck {batch.id} — Record {chunk[0][0].id}" if len(chunk) == 1
+                else f"Supervisor QA Recheck {batch.id} — {len(chunk)} records"
+            )
+            for r, _orig in chunk:
+                out[r.id] = await _apply_requeue(
+                    db, record=r, target=target, supervisor_id=supervisor_id, tenant_id=tenant_id,
+                    note=note, rework_batch=batch,
+                )
+    return [out[r.id] for r in records]
 
 
 async def export_records_zip(db: AsyncSession, *, record_ids: list[int]) -> bytes:

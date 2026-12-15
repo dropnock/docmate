@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DocumentTypeCreate(BaseModel):
@@ -83,6 +83,9 @@ class RequeueRecordsRequest(BaseModel):
     record_ids: list[int]
     target: Literal["indexing", "qa"]
     note: str | None = None
+    # target="qa": spread the records over this many new batches (at least
+    # one per cabinet/document type); omitted, each record gets its own.
+    batch_count: int | None = Field(default=None, ge=1)
 
 
 class MarkQaPassedRequest(BaseModel):
