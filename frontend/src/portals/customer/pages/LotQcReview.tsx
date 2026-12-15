@@ -378,7 +378,7 @@ export default function LotQcReview() {
                   background: r.record_id === selectedId ? "#E8EEF6" : undefined,
                 }}
               >
-                <div style={{ fontWeight: 500 }}>#{r.record_id} {r.source_identifier ?? ""}</div>
+                <div style={{ fontWeight: 500, overflowWrap: "anywhere" }}>#{r.record_id} {r.source_identifier ?? ""}</div>
                 <Space size={4} style={{ marginTop: 4 }} wrap>
                   {r.status === "qc_failed" ? (
                     <Tag color="red">{review.iso ? `${r.defect_count} defect${r.defect_count === 1 ? "" : "s"}` : "Rejected"}</Tag>

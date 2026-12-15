@@ -33,6 +33,14 @@ See `RELEASING.md` for how to cut a release.
 - **Filter batches in Cabinet Assignment.** The Batches table can be
   filtered by batch ID or name and by one or more statuses.
 
+### Fixed
+- **QC report: corrected values no longer run off the page.** In the QC
+  report's "Fields corrected by QC reviewers" table, long values (file
+  identifiers, references) wrap inside their column on screen and when
+  printed, a corrected list shows one entry per line instead of raw JSON,
+  and line breaks in text are kept. The QC supervisor's review shows
+  corrections the same way.
+
 ## [0.9.9] - 2026-12-12
 
 ### Added
