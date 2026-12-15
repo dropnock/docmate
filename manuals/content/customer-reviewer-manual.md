@@ -8,6 +8,9 @@ The examples use a fictitious customer, **Acme Archive Corp**, and its reviewer 
 
 > **How to read the pictures.** A **red outline** marks the button or area to click in that step.
 
+> **What's new in version 0.9.10**
+> - **Long lists are checked as one table.** A list with more than 10 entries (or one your project has set to show as a table) appears as a table with one row per entry. Click a wrong value to mark it ([Section 7](#7-reviewing-field-by-field-iso-projects)).
+
 > **What's new since version 0.9.4**
 > - **You work through a batch and then submit it.** Your queue lists your **QC batches**. After you finish a record, the next one in the batch opens by itself. You can go back to any record you've reviewed and change your verdict until you **submit the batch** ([Sections 4](#4-your-qc-task-queue) and [9](#9-going-back-and-submitting-your-batch)).
 > - **The button that records your verdict is now Done** (it was **Submit Review**). Your verdict is saved straight away, but it isn't final until you submit the batch.
@@ -205,6 +208,18 @@ Fields with a red **Identifier** tag identify the record. In the example, these 
 
 ![A list checked entry by entry](images/reviewer/10c_list_entries.png)
 
+**Long lists are checked as one table.** A list with more than 10 entries shows as a table instead, one row per entry and one column per part, so you can run down it beside the card. Your project can also choose to show a particular list as a table whatever its length, or always line by line. The heading shows how many entries there are and how many you've marked defective. Every value starts as accepted.
+
+![A long list shown as a table](images/reviewer/10d_list_table.png)
+
+To mark a value, click its cell. A small box opens for that part of that entry (**Encumbrances 7 › Reference**): click **Defective**, choose what was wrong, add a note if you like and click **Done**. Click the cell again to change or clear the mark.
+
+![Marking one value in the table](images/reviewer/10e_list_cell_editor.png)
+
+The cell turns red with the defect's class, and the defects you've marked are listed under the table. Each one counts as a defect of its own, exactly as when the list is shown line by line.
+
+![The defect marked, and listed under the table](images/reviewer/10f_list_defect.png)
+
 If the list is empty, it shows as a single line (**Encumbrances**). Mark that line **Defective** with **Missing** if the card has an entry that wasn't entered at all. If the list does have entries but the card shows one more that wasn't entered, there's no line for the missing entry: ask your supervisor how to record it, quoting the **Record #**.
 
 **Step 2.** Compare each field with the image. Where a field doesn't match the card, click **Defective** for that field. Three buttons and a note box appear, and the words *"Choose what is wrong"* remind you to pick one of the buttons.
@@ -339,7 +354,7 @@ When every record in the batch has been reviewed, DocMate shows the batch with t
 - **Choose the error type carefully.** It decides whether a defect counts as major or minor. If you're not sure which one fits, ask your supervisor.
 - **Write useful notes.** Say what the image shows and what was entered: "Card reads *Hollis*, entered *Hollins*" is far more useful than "wrong name".
 - **Be consistent.** Apply the same standard to every record, whatever lot or batch it comes from.
-- **Check every entry of a list.** Each part of each entry has its own line; mark only the part that's wrong.
+- **Check every entry of a list.** Each part of each entry has its own line (or, in a long list, its own cell); mark only the part that's wrong.
 - **Check the batch before submitting it.** Once it's submitted, your reviews can't be changed.
 - **Ask when unsure.** If you can't decide, go back to the batch without clicking **Done** and ask your supervisor, quoting the **Record #**.
 

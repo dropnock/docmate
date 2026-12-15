@@ -516,6 +516,7 @@ A **manual-rate** lot has 30 sampled records. Reviewers rejected 3. Does it pass
 | 7.4 | Can you accept a lot whose marks reach a class's rejection number? | |
 | 7.5 | When do rejected records go back to the digitization team? | |
 | 7.6 | A record's *Encumbrances* has two entries, and the reviewer marked **Encumbrances 2 › Reference** defective. How does the tabulation count it? | |
+| 7.7 | On a project where QC may correct data, you use **Correct value** on a defective folio. Does the lot's result change? | |
 
 ---
 
@@ -844,6 +845,7 @@ Remove this section before giving the workbook to trainees, or hand it out after
 - 7.4: No. The result always follows the sampling plan applied to the marks. You can only correct marks that are wrong, giving a reason.
 - 7.5: When you confirm the decision. Only records still rejected after your review go back.
 - 7.6: Under **Encumbrances › Reference**, which adds up the reference of every entry on every record. It's one defect.
+- 7.7: No. The corrected value goes into the delivered data and onto the QC report, but the field stays **Defective** and still counts against the lot. To dismiss the defect, mark it **Accepted** with a reason.
 
 **Module 8**
 - 8.1: When you confirmed the decision (Module 7), not when you sent the lot for remediation. They went to the digitization team's QA, who see each defect you confirmed.
