@@ -122,6 +122,20 @@ export function reviewFields(schema: unknown, data: unknown): ReviewField[] {
   return out;
 }
 
+/** Lists longer than this are reviewed as one table unless the schema says
+ * otherwise. */
+export const REVIEW_TABLE_MIN_ENTRIES = 11;
+
+/** How a top-level list is reviewed, from its "x-review-table": true (always a
+ * table), false (never: a control per entry part) or absent (a table once the
+ * record has more than 10 entries). */
+export function reviewAsTable(schema: unknown, listKey: string, entries: number): boolean {
+  const node = isNode(schema) ? resolve(props(schema)[unescape(listKey)], defsOf(schema)) : null;
+  const flag = isNode(node) ? node["x-review-table"] : undefined;
+  if (typeof flag === "boolean") return flag;
+  return entries >= REVIEW_TABLE_MIN_ENTRIES;
+}
+
 // Label for a stored field key from the schema alone, so a mark keeps its
 // label after the record's data changes (and for marks made before fields
 // were split per list entry, e.g. a whole "caveators" list).

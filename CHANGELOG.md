@@ -18,6 +18,14 @@ See `RELEASING.md` for how to cut a release.
   <lot>** selects every record of the lot (or every one matching the status
   and filename filters too), across all pages, ready to requeue, mark QA
   passed or export.
+- **Long lists reviewed as one table.** In customer QC and the outgoing
+  inspection, a list such as Encumbrances or Caveators with more than 10
+  entries is shown as a single compact table, a row per entry. The document
+  type editor's new List review setting (`x-review-table` in the schema)
+  makes a list always or never a table instead. Everything starts accepted; the reviewer
+  clicks a wrong value to mark it defective (error type and note), and the
+  defects are listed under the table. Each defective value still counts as
+  one defect, so lot scoring is unchanged.
 - **Supervisor can mark records QA passed.** Records Management → Review &
   Requeue → **Mark QA passed** passes records waiting for QA, or sent back
   by QA, without a QA review. A reason is required and logged on each
