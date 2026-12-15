@@ -290,6 +290,12 @@ Match each banner to what you should do.
 |---|
 | |
 
+4. ☐ If your trainer has a record whose list has more than 10 entries, open it. How is the list shown, and how do you mark one value of it?
+
+| How a long list shows, and how to mark a value |
+|---|
+| |
+
 ### Exercise 4.4 — Review the rest of the batch
 
 Review the remaining records in your first batch, but **don't submit it yet** (you'll do that in Module 6). Record each verdict.
@@ -573,7 +579,7 @@ Remove this section before giving the workbook to trainees, or hand it out after
 - 4.1: The verdict button is **Done**, and there's a **Field Review** card.
 - 4.2: It's **rejected**. Once you submit the batch, your supervisor checks the defects and confirms the lot's result; only then does a record that's still rejected go back to the digitization team, with your notes.
 - Ex 4.1: The screen shows *"Choose what is wrong"* beside three buttons (Missing, Typo, Interpretation), and **Done** is greyed out until you choose one. After **Done**, the next record in the batch you haven't reviewed opens.
-- Ex 4.3: One line per part of the entry, for example **Encumbrances 1 › Type** and **Encumbrances 1 › Reference**. An empty list shows as a single line, **Encumbrances**.
+- Ex 4.3: One line per part of the entry, for example **Encumbrances 1 › Type** and **Encumbrances 1 › Reference**. An empty list shows as a single line, **Encumbrances**. A list with more than 10 entries (or one the project has set to show as a table) is a table, one row per entry: click the wrong value's cell, mark it **Defective** in the box that opens and click **Done**. The defect is listed under the table.
 - 4.3: Critical defects usually have zero tolerance: a single one fails the whole lot.
 - 4.4: The note is optional, but it helps the team fix the record quickly.
 - 4.5: No. You say what was wrong; DocMate works out the class from that, the project's agreement, and whether the field is an identifier.

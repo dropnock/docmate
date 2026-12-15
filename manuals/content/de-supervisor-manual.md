@@ -153,6 +153,8 @@ Records on hold are never allocated.
 
 ![The batches table](images/de-supervisor/13_batches.png)
 
+To find a batch in a long table, type part of its ID or name in the search box at the top of the table (for example *Recheck* or *QC Rework*), or choose one or more statuses beside it. The table and the counts follow the filter; clear the box to see every batch again.
+
 - **indexing:** the indexer is working on it. It moves on when they click **Complete Batch**; until then they can correct any record in it.
 - **qa review:** waiting for QA, or being checked. Assign it in the **QA** column (below).
 - **complete:** every record has passed QA. Its records can go into a lot.
@@ -238,13 +240,21 @@ The batch tiles follow the date range at the top; the others are current totals.
 
 ### Review & Requeue
 
-**Review & Requeue** finds individual records by file name and status, shows who indexed and QA'd each one, and lets you send records back:
+**Review & Requeue** finds individual records by file name, lot and status, shows which lot each is in and who indexed and QA'd it, and lets you act on them:
 
-![Review & Requeue](images/de-supervisor/41_rm_review_requeue.png)
+![Review & Requeue, filtered to one lot](images/de-supervisor/41_rm_review_requeue.png)
 
+- **Lot** limits the list to one lot's records. **Select all … in** *lot* then selects every record that matches, not just the page you see; the number of records selected shows above the table, with **Clear selection** to start again.
 - **Requeue → Indexing** returns the selected records to the unassigned pool, to be allocated and indexed again.
-- **Requeue → QA** sends each selected record for a fresh QA check, in a batch of its own.
-- Add a note saying why: it appears on the record for whoever picks it up.
+- **Requeue → QA** sends the selected records for a fresh QA check. With more than one record, choose how many **QA batches to create**: the records are shared evenly between them, so you can give each batch to a different QA reviewer in Cabinet Assignment. Records from different cabinets or document types always go in separate batches, so you may get more than you ask for. A single record keeps a batch of its own.
+
+![Requeue → QA: how many batches](images/de-supervisor/41b_requeue_batches.png)
+
+- **Mark QA passed** passes records that are waiting for QA (**qa pending**) or failed it (**qa failed**) without a QA review, for example when you've checked them against the cards yourself. Their data stays as it is, their open QA task is closed in your name, and the batch completes if they were the last records waiting. A reason is required and is logged on each record. Records in any other status are refused.
+
+![Mark QA passed, with the reason](images/de-supervisor/41c_mark_qa_passed.png)
+
+- Add a note saying why you requeue: it appears on the record for whoever picks it up.
 - **Export ZIP** downloads the selected records' data as JSON files.
 
 To send a whole batch back to QA, use **Send back to QA** on Cabinet Assignment instead ([Section 5](#5-cabinet-assignment-handing-out-work)).
@@ -353,6 +363,10 @@ The bar at the top shows the plan (level, code letter, sample size *n* of lot si
 **Step 5.** For each field, compare the data with the image. Every field starts as **Accepted**. When one is wrong, click **Defective**, choose what's wrong (**Missing**, **Typo** or **Interpretation**) and describe the error; your note appears on the inspection report and on the record when it goes back for correction. The class (critical, major or minor) follows from the field and the error type, as agreed with the customer.
 
 ![Marking a field defective](images/de-supervisor/24_mark_defective.png)
+
+A list with more than 10 entries is reviewed as one table, one row per entry. Click a wrong value's cell, mark it **Defective** in the box that opens and click **Done**; the cell turns red and the defect is listed under the table. Each defective part of an entry is a defect of its own. Your administrator can set a list to show as a table whatever its length, or always line by line, with **List review** in the document type's settings; the customer's reviewers see the list the same way.
+
+![A long list reviewed as a table](images/de-supervisor/24b_list_table.png)
 
 **Step 6.** Click **Save review & next**. The next record of the sample opens. You can go back to any record from the list and change your marks with **Update review**.
 

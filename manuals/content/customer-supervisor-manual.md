@@ -10,6 +10,11 @@ The examples use a fictitious customer, **Acme Archive Corp**, and its superviso
 
 Reviewers have their own manual, the *Customer Portal — Reviewer User Manual*. It covers the QC Workspace in more depth than [Section 12](#12-the-qc-workspace) here.
 
+> **What's new in version 0.9.10**
+> - **You can correct a value yourself.** On projects where QC may correct data, **Correct value** on a field you rule non-conforming puts the right value into the record. The field still counts against the lot ([Section 10](#correcting-a-value-yourself)).
+> - **Long lists are reviewed as one table.** A list with more than 10 entries is shown as a table, one row per entry; you click a value to change its mark. Defects still count per part of each entry.
+> - **The corrections on the QC report are easier to read.** Long and multi-line values wrap inside the table, on screen and in print, and a list shows one entry per line ([Section 10](#the-qc-inspection-report)).
+
 > **What's new since version 0.9.4**
 > - **You confirm each lot's result.** When every sampled record has been reviewed, the lot waits for you as **Awaiting your decision** instead of passing or failing on its own. **Review & decide** shows the records with defects beside their images. You can uphold a reviewer's mark, dismiss it, or change what was wrong, giving a reason for each change, and the lot's result follows your corrected marks. Rejected records go back to the digitization team only when you confirm ([Section 10](#reviewing-the-defects-and-confirming-the-result)).
 > - **Reviewers submit their batches.** A reviewer can go back to any record in a batch and change their verdict until they submit the batch. The lot waits until every batch is submitted. On the **QC Batches** page you can see which batches are waiting to be submitted, and submit a fully reviewed batch for a reviewer ([Section 9](#the-qc-batches-page)).
@@ -490,9 +495,29 @@ On projects where your reviewers may correct data, the review also shows what th
 - In **Field review**, a corrected field is shaded blue and tagged **Corrected by** *reviewer*, with the old value struck through and the new value beside it.
 - A correction stays in the data. If it hides a non-conformity (the team's entry was wrong and should count against the lot), click **Defective** on the field, choose what was wrong and give a reason, as for any change to a reviewer's mark. The reviewer's correction is kept either way.
 
+### Correcting a value yourself
+
+On the same projects (where **QC reviewers may correct data** is **Yes**), you can also put a wrong value right while you review the lot. This is for a field that is non-conforming: one marked **Defective**, by the reviewer or by you. The defect isn't the reason the record goes back, and the data the team delivers should be right.
+
+**Step 1.** On a field marked **Defective**, click **Correct value**. If you've changed marks on this record and not saved them, save or discard them first.
+
+![Correct value on a non-conforming field](images/supervisor/24g_correct_value.png)
+
+**Step 2.** The box shows the value as it is now. Enter the right value (for a list, edit its entries) and click **Save correction**.
+
+![Entering the right value](images/supervisor/24h_correct_value_box.png)
+
+**Step 3.** A message, **"Value corrected"**, confirms it. The field is tagged **Corrected by** with your name, with the old value struck through and the new one beside it.
+
+![The value corrected](images/supervisor/24i_value_corrected.png)
+
+> - **A correction doesn't change the ruling.** The field stays **Defective** and still counts against the lot. If the field was right all along, dismiss the defect with **Accepted** instead.
+> - **Only non-conforming fields** can be corrected, and only until you confirm the decision. A required field can't be left empty.
+> - Each correction is saved as a new version of the record, recorded in its history under your name, and listed on the QC report with the value before and after.
+
 ### The QC inspection report
 
-Once you've confirmed a lot's result, **QC report** on its row in the Lots page opens the report of your QC: the sampling plan and result, the defects by field, the records sent back with their defects and, at the bottom, **Fields corrected by QC reviewers**: each correction with the record, the field, the value before and after, who made it and the ruling on the field. The summary at the top gives the total number of corrected fields and how many were still ruled non-conforming. For a resubmitted lot, choose the round. **Print / Save as PDF** prints it. The digitization team sees the same report, without your reviewers' names.
+Once you've confirmed a lot's result, **QC report** on its row in the Lots page opens the report of your QC: the sampling plan and result, the defects by field, the records sent back with their defects and, at the bottom, **Fields corrected by QC reviewers**: each correction (your reviewers' and yours) with the record, the field, the value before and after, who made it and the ruling on the field. Long values and lists wrap inside their column, one list entry per line, on screen and when printed. The summary at the top gives the total number of corrected fields and how many were still ruled non-conforming. For a resubmitted lot, choose the round. **Print / Save as PDF** prints it. The digitization team sees the same report, without your reviewers' names.
 
 ### The QC field defect tabulation (ISO projects)
 
