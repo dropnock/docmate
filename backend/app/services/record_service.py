@@ -180,19 +180,17 @@ async def list_project_records(
 # Lot statuses in which the lot's records are the customer's to sample or
 # have been judged: nothing of the digitizing entity's may move them.
 _LOT_WITH_CUSTOMER = {"released", "qc_in_progress", "awaiting_decision", "passed"}
-# A lot the customer failed: only its records still being reworked may be
-# requeued (e.g. one QA sent back to an indexer inside its QC Rework batch).
-_LOT_IN_REMEDIATION = {"failed", "remediation"}
 
 
 async def _check_lot_allows_requeue(db: AsyncSession, record: Record) -> None:
     """Refuse a supervisor requeue that would pull a record back out of a
-    lot the customer holds, or out of a finished state in a lot the customer
-    failed. Requeueing a corrected (qa_passed) or customer-passed (qc_passed)
-    record of a failed lot sends it to a new QA batch nobody is looking for,
-    and the lot then can't be resubmitted until it comes back. Draft lots are
-    unaffected: release already waits for every record to be qa_passed, and
-    the outgoing inspection requeues its defective records through here."""
+    lot the customer holds (recall it first if it hasn't been sampled).
+
+    Every other lot is the digitizing entity's to work on. A draft lot's
+    release waits for its records to be qa_passed again; a failed lot's
+    records can all be sent back (re-checking the whole lot is the usual
+    answer to a failed sample), and resubmit waits until every one of them
+    is back through QA. The lot view shows where each one is."""
     from app.models.lot import Lot, LotRecord
 
     lot = (await db.execute(
@@ -206,14 +204,6 @@ async def _check_lot_allows_requeue(db: AsyncSession, record: Record) -> None:
             status_code=409,
             detail=f"Record {record.id} is in lot \"{lot.name}\", which is with the customer "
                    f"({status.replace('_', ' ')}) — recall the lot first if it hasn't been sampled",
-        )
-    if status in _LOT_IN_REMEDIATION and record.status in (RecordStatus.qa_passed, RecordStatus.qc_passed):
-        why = ("the customer passed it" if record.status == RecordStatus.qc_passed
-               else "its rework is already back through QA")
-        raise HTTPException(
-            status_code=409,
-            detail=f"Record {record.id} is in failed lot \"{lot.name}\" and {why} — resubmit the lot "
-                   "instead; its fresh outgoing inspection checks the records again",
         )
 
 

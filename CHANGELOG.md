@@ -7,6 +7,16 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+### Fixed
+- **A failed lot's records can be requeued again.** Review & Requeue refused
+  every record of a failed lot that was `qa_passed` or `qc_passed`, which
+  includes all the records the customer didn't sample, with a message saying
+  their "rework is already back through QA". A supervisor could therefore not
+  send a failed lot back to QA for a full re-check. Those records can now be
+  requeued to QA or indexing; resubmitting the lot still waits until every
+  record is back through QA. Records of a lot that is with the customer
+  (released, in QC, awaiting decision or passed) are still refused.
+
 ## [0.9.10] - 2026-12-15
 
 ### Added

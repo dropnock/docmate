@@ -255,6 +255,7 @@ The batch tiles follow the date range at the top; the others are current totals.
 ![Mark QA passed, with the reason](images/de-supervisor/41c_mark_qa_passed.png)
 
 - Add a note saying why you requeue: it appears on the record for whoever picks it up.
+- A lot that's with the customer (released, in QC or passed) can't have its records requeued: recall it first if the customer hasn't sampled it. A lot the customer **failed** can: to re-check the whole lot, filter by the lot, **Select all** and **Requeue → QA**. You can resubmit the lot once every record is back through QA.
 - **Export ZIP** downloads the selected records' data as JSON files.
 
 To send a whole batch back to QA, use **Send back to QA** on Cabinet Assignment instead ([Section 5](#5-cabinet-assignment-handing-out-work)).
