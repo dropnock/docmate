@@ -1,8 +1,8 @@
 """Supervisor requeue vs lots: a record can't be pulled back out of a lot the
-customer holds, nor out of a finished state in a lot the customer failed
-(which left the lot unable to be resubmitted, its record sitting qa_pending
-in a QA batch nobody assigned). The lot view says where every unfinished
-record is, for the digitizing portal only."""
+customer holds. A failed lot's records can all be requeued (a full re-check
+is the usual answer to a failed sample); resubmit waits until they're back
+through QA. The lot view says where every unfinished record is, for the
+digitizing portal only."""
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -48,26 +48,47 @@ class TestLotWithCustomer:
 
 
 class TestFailedLot:
-    async def test_customer_passed_record_refused(self, db: AsyncSession, seed):
-        lot, records, _, _ = await _failed_and_remediated(db, seed)
-        passed = await _by_status(db, records, RecordStatus.qc_passed)
-        assert passed
-        with pytest.raises(HTTPException) as exc:
-            await _requeue(db, seed, passed[0])
-        assert exc.value.status_code == 409
-        assert "customer passed it" in exc.value.detail
-
-    async def test_reworked_record_refused_so_resubmit_stays_possible(self, db: AsyncSession, seed):
+    async def test_whole_failed_lot_can_be_requeued_to_qa(self, db: AsyncSession, seed):
+        """Unsampled (qa_passed), customer-passed (qc_passed) and reworked
+        records alike: the supervisor re-checks the whole lot."""
         lot, records, _, _ = await _failed_and_remediated(db, seed)
         rejected = (await _by_status(db, records, RecordStatus.qc_failed))[0]
         rejected.status = RecordStatus.qa_passed  # its QC Rework QA pass
         await db.flush()
+        statuses = {r.status for r in records}
+        assert RecordStatus.qa_passed in statuses
+
+        result = await record_service.bulk_requeue_records(
+            db, record_ids=[r.id for r in records], target="qa",
+            supervisor_id=seed["supervisor"].id, tenant_id=seed["tenant"].id, note="re-check the lot",
+        )
+        assert len(result) == len(records)
+        for r in records:
+            await db.refresh(r)
+            assert r.status == RecordStatus.qa_pending
+
+    async def test_customer_passed_record_can_be_requeued(self, db: AsyncSession, seed):
+        lot, records, _, _ = await _failed_and_remediated(db, seed)
+        passed = await _by_status(db, records, RecordStatus.qc_passed)
+        assert passed
+        record = await _requeue(db, seed, passed[0])
+        assert record.status == RecordStatus.qa_pending
+
+    async def test_resubmit_waits_for_requeued_records(self, db: AsyncSession, seed):
+        lot, records, _, _ = await _failed_and_remediated(db, seed)
+        rejected = (await _by_status(db, records, RecordStatus.qc_failed))[0]
+        rejected.status = RecordStatus.qa_passed
+        await db.flush()
+        other = next(r for r in records if r.id != rejected.id)
+        await _requeue(db, seed, other)
 
         with pytest.raises(HTTPException) as exc:
-            await _requeue(db, seed, rejected)
+            await _resubmit(db, seed, lot)
         assert exc.value.status_code == 409
-        assert "already back through QA" in exc.value.detail
+        assert "still being reworked" in exc.value.detail
 
+        other.status = RecordStatus.qa_passed  # its QA pass
+        await db.flush()
         resubmitted = await _resubmit(db, seed, lot)
         assert resubmitted.status == LotStatus.draft
 
