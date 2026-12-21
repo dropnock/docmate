@@ -13,6 +13,7 @@ DE = the Digitizing Entity portal; Customer = the customer portal.
 
 | Release | Date | Theme |
 |---|---|---|
+| [0.9.11](#0911--2026-12-21) | 2026-12-21 | Failed lots can be requeued for a full re-check |
 | [0.9.10](#0910--2026-12-15) | 2026-12-15 | Supervisor corrections, long-list table, bulk requeue |
 | [0.9.9](#099--2026-12-12) | 2026-12-12 | QC reviewers correct data, cancel lot, JSON ingest from files |
 | [0.9.8](#098--2026-12-04) | 2026-12-04 | Resubmit failed lot, QA flags, DE Help |
@@ -38,6 +39,15 @@ DE = the Digitizing Entity portal; Customer = the customer portal.
 | [0.1.0](#010--2026-07-07) | 2026-07-07 | First release |
 
 ---
+
+## 0.9.11 — 2026-12-21
+
+**Fixed**
+- **A failed lot's records can be requeued again** (DE, Review & Requeue). The
+  records the customer didn't sample, and those they passed, were refused with
+  "its rework is already back through QA", so a failed lot couldn't be sent
+  back to QA for a full re-check. Resubmit still waits until every record is
+  back through QA; lots with the customer are still refused.
 
 ## 0.9.10 — 2026-12-15
 

@@ -7,6 +7,8 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-21
+
 ### Fixed
 - **A failed lot's records can be requeued again.** Review & Requeue refused
   every record of a failed lot that was `qa_passed` or `qc_passed`, which
