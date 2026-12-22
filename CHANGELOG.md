@@ -7,11 +7,16 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+## [0.9.12] - 2026-12-22
+
 ### Added
 - **Record history from the cabinet.** Each record on Cabinets → Records has a
   **History** button that opens its audit timeline and saved versions. DE
   supervisors can now open Cabinets too (read-only: no JSON ingest, image
   upload or document-type edits, which stay admin-only).
+- **`scripts/cabinet_volume_folio.sql`**: every record in a cabinet with the
+  volume/folio pairs tied to it, one row per pair (records with none still
+  appear). Run with `psql -v cabinet_id=<id> -f …` (add `--csv` for a file).
 
 ### Fixed
 - **Version numbers match Record History.** The Cabinets *Version* column, the

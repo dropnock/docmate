@@ -13,6 +13,7 @@ DE = the Digitizing Entity portal; Customer = the customer portal.
 
 | Release | Date | Theme |
 |---|---|---|
+| [0.9.12](#0912--2026-12-22) | 2026-12-22 | Record history from Cabinets, version numbers fixed |
 | [0.9.11](#0911--2026-12-21) | 2026-12-21 | Failed lots can be requeued for a full re-check |
 | [0.9.10](#0910--2026-12-15) | 2026-12-15 | Supervisor corrections, long-list table, bulk requeue |
 | [0.9.9](#099--2026-12-12) | 2026-12-12 | QC reviewers correct data, cancel lot, JSON ingest from files |
@@ -39,6 +40,23 @@ DE = the Digitizing Entity portal; Customer = the customer portal.
 | [0.1.0](#010--2026-07-07) | 2026-07-07 | First release |
 
 ---
+
+## 0.9.12 — 2026-12-22
+
+**New**
+- **Record history from the cabinet** (DE, Cabinets). Each record has a
+  **History** button showing its audit timeline and saved versions. Supervisors
+  can now open Cabinets too, to look only: importing data, uploading images and
+  editing document types stay with administrators.
+- **Cabinet volume/folio SQL script** (`backend/scripts/cabinet_volume_folio.sql`):
+  lists every record in a cabinet with its volume and folio, for reports run
+  directly against the database.
+
+**Fixed**
+- **Version numbers match the record's history.** The Cabinets Version column,
+  the record viewer, the customer QC screen and the lot inspection showed a
+  record one version ahead (v2 when its history lists one version). They now
+  show the latest saved version, or — before the record is first indexed.
 
 ## 0.9.11 — 2026-12-21
 
