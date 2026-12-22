@@ -17,6 +17,7 @@ import StatusDot from "@shared/components/StatusDot";
 import { RecordHistoryDrawer } from "@shared/components/RecordHistoryTabs";
 import HelpTip, { helpTooltip } from "@shared/components/HelpTip";
 import type { CabinetRecord, DocumentType } from "@shared/types";
+import { savedVersionLabel } from "@shared/recordVersion";
 
 interface Props {
   projectId: number;
@@ -339,7 +340,7 @@ export default function CabinetManager({ projectId, canManage = true }: Props) {
       dataIndex: "has_data",
       render: (v: boolean) => <StatusDot filled={v} label={v ? "Yes" : "No"} />,
     },
-    { title: "Version", dataIndex: "current_version", render: (v) => `v${v}` },
+    { title: "Version", dataIndex: "current_version", render: (v: number) => savedVersionLabel(v) },
     {
       title: "",
       key: "history",

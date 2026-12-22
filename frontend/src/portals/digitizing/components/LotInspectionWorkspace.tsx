@@ -22,6 +22,7 @@ import {
   type FieldMark,
 } from "@shared/components/DefectClasses";
 import type { ClassResults, DocRecord, DocumentType, FieldResult, InspectionItem } from "@shared/types";
+import { savedVersionLabel } from "@shared/recordVersion";
 
 interface Props {
   lotId: number;
@@ -283,7 +284,7 @@ export default function LotInspectionWorkspace({ lotId, inspectionId, onClose }:
                     <Alert
                       type="warning"
                       style={{ marginBottom: 12 }}
-                      message={`Sampled at v${item.record_version}; the record is now v${record.current_version} (reworked since).`}
+                      message={`Sampled at ${savedVersionLabel(item.record_version)}; the record is now ${savedVersionLabel(record.current_version)} (reworked since).`}
                     />
                   )}
                   <Typography.Title level={5}>Indexed Data</Typography.Title>
