@@ -7,6 +7,12 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+### Added
+- **Record history from the cabinet.** Each record on Cabinets → Records has a
+  **History** button that opens its audit timeline and saved versions. DE
+  supervisors can now open Cabinets too (read-only: no JSON ingest, image
+  upload or document-type edits, which stay admin-only).
+
 ## [0.9.11] - 2026-12-21
 
 ### Fixed

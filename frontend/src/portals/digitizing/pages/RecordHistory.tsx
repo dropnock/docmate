@@ -1,9 +1,9 @@
-import { Card, Empty, Select, Space, Spin, Tabs, Typography } from "antd";
+import { Card, Empty, Select, Space, Spin, Typography } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import api from "@shared/api/client";
-import RecordTimeline from "@shared/components/RecordTimeline";
-import type { AuditEvent, Batch, DocRecord, RecordVersion } from "@shared/types";
+import RecordHistoryTabs from "@shared/components/RecordHistoryTabs";
+import type { Batch, DocRecord } from "@shared/types";
 
 interface Props {
   projectId: number;
@@ -48,17 +48,7 @@ export default function RecordHistory({ projectId }: Props) {
     enabled: !!batchId,
   });
 
-  const { data: events } = useQuery<AuditEvent[]>({
-    queryKey: ["record-history", recordId],
-    queryFn: () => api.get(`/records/${recordId}/history`).then((r) => r.data),
-    enabled: !!recordId,
-  });
 
-  const { data: versions } = useQuery<RecordVersion[]>({
-    queryKey: ["record-versions", recordId],
-    queryFn: () => api.get(`/records/${recordId}/versions`).then((r) => r.data),
-    enabled: !!recordId,
-  });
 
   return (
     <div>
@@ -103,33 +93,7 @@ export default function RecordHistory({ projectId }: Props) {
       ) : (
         <Card>
           <Typography.Title level={5}>Record #{recordId}</Typography.Title>
-          <Tabs
-            items={[
-              {
-                key: "timeline",
-                label: "Audit Timeline",
-                children: <RecordTimeline events={events ?? []} />,
-              },
-              {
-                key: "versions",
-                label: `Versions (${versions?.length ?? 0})`,
-                children: (
-                  <div>
-                    {versions?.map((v) => (
-                      <Card
-                        key={v.id}
-                        size="small"
-                        title={`Version ${v.version_number} - ${v.reason}`}
-                        style={{ marginBottom: 12 }}
-                      >
-                        <pre style={{ fontSize: 12 }}>{JSON.stringify(v.indexed_data, null, 2)}</pre>
-                      </Card>
-                    ))}
-                  </div>
-                ),
-              },
-            ]}
-          />
+          <RecordHistoryTabs recordId={recordId} />
         </Card>
       )}
     </div>

@@ -68,9 +68,11 @@ const AGENT_PAGES = [
   { key: "/my-tasks", label: "My Tasks", icon: <CheckSquare size={16} /> },
 ];
 
+const CABINETS_PAGE = { key: "/cabinets", label: "Cabinets", icon: <Archive size={16} /> };
+
 const ADMIN_PAGES = [
   { key: "/projects", label: "Projects", icon: <FolderOpen size={16} /> },
-  { key: "/cabinets", label: "Cabinets", icon: <Archive size={16} /> },
+  CABINETS_PAGE,
   { key: "/organisations", label: "Organisations", icon: <Landmark size={16} /> },
   { key: "/shifts", label: "Shifts", icon: <Clock size={16} /> },
   { key: "/users", label: "Users", icon: <User size={16} /> },
@@ -101,7 +103,13 @@ function AppInner() {
 
   const navItems = [
     ...(isSupervisor
-      ? [{ type: "group" as const, label: "Operations", children: SUPERVISOR_PAGES }]
+      ? [{
+          type: "group" as const,
+          label: "Operations",
+          // Admins reach Cabinets from the Admin group; supervisors see it here
+          // (read-only: record history and images, no imports or schema edits).
+          children: isAdmin ? SUPERVISOR_PAGES : [...SUPERVISOR_PAGES, CABINETS_PAGE],
+        }]
       : []),
     ...(isAgent
       ? [{ type: "group" as const, label: "Workspace", children: AGENT_PAGES }]
@@ -182,9 +190,9 @@ function AppInner() {
               <Route
                 path="/cabinets"
                 element={
-                  <RequireRole allow={isAdmin}>
+                  <RequireRole allow={isSupervisor}>
                     <ProjectScopedRoute>
-                      {(projectId) => <CabinetManager projectId={projectId} />}
+                      {(projectId) => <CabinetManager projectId={projectId} canManage={isAdmin} />}
                     </ProjectScopedRoute>
                   </RequireRole>
                 }

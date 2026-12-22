@@ -70,7 +70,7 @@ Your DocMate administrator gives you the Digitizing Portal address (for this man
 
 ![The portal on first sign-in](images/de-supervisor/03_home.png)
 
-- **The menu (left)** lists the pages, under **Operations**: **Cabinet Assignment**, **Lots**, **Staff Assignment**, **Staff Productivity**, **Project KPIs**, **Records Management** and **Flagged Records**. **Help** is at the bottom. Administrators also see an **Admin** group (projects, cabinets, organisations, shifts, users and who's online).
+- **The menu (left)** lists the pages, under **Operations**: **Cabinet Assignment**, **Lots**, **Staff Assignment**, **Staff Productivity**, **Project KPIs**, **Records Management**, **Flagged Records** and **Cabinets**. **Help** is at the bottom. Administrators also see an **Admin** group (projects, cabinets, organisations, shifts, users and who's online); for them **Cabinets** is in that group.
 - **The header (top)** shows the DocMate logo and version, the notifications bell ([Section 8](#8-flagged-records)), your name and **Sign Out**.
 
 ![The menu](images/de-supervisor/04_navigation.png)
@@ -237,6 +237,8 @@ The batch tiles follow the date range at the top; the others are current totals.
 - **View Details** lists the batch's records with their status and who has each one locked. **View** opens a record's audit timeline (everything that happened to it) and every version of its data. **Force Unlock** frees a record someone left open, for example after their computer crashed.
 
 ![A batch's records](images/de-supervisor/39_rm_batch_detail.png)
+
+To look up one record's history without knowing its batch, open **Cabinets**, search the **Records** tab by identifier, filename or record number, and click **History** on its row. The same audit timeline and versions open beside the list. Supervisors can look at the cabinet's records, images and document types there; importing data, uploading images and editing document types are for administrators.
 
 ### Review & Requeue
 
