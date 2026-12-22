@@ -34,6 +34,7 @@ import OpenSeadragonViewer from "@shared/components/ImageViewer/OpenSeadragonVie
 import SchemaForm, { type SchemaFormHandle } from "@shared/components/SchemaForm";
 import SplitWorkspace from "@shared/components/SplitWorkspace";
 import StatusDot from "@shared/components/StatusDot";
+import { savedVersion, savedVersionLabel } from "@shared/recordVersion";
 
 // A QC task belongs to an open QC batch — listed, reviewable again, and
 // handed on with Submit batch — while its batch is still open (GET
@@ -589,11 +590,11 @@ export default function QCWorkspace() {
           message={`You reviewed this record before (${reopenedFrom === "failed" ? "rejected" : "passed"}). Change anything that's wrong and press Done again — it counts once you submit the batch.`}
         />
       )}
-      {/* Not current_version > 1: every indexed record is already at version 2. */}
+      {/* Not current_version > 1: every indexed record already has version 1 saved. */}
       {record?.previously_sent_back && (
         <Alert
           type="warning"
-          message={`This record was rejected before and has been corrected — this is version ${record.current_version}.`}
+          message={`This record was rejected before and has been corrected — this is version ${savedVersion(record.current_version)}.`}
           banner
         />
       )}
@@ -631,7 +632,7 @@ export default function QCWorkspace() {
           Record #{activeTask.record_id}
         </Typography.Text>
         <Badge
-          count={`v${record?.current_version ?? 1}`}
+          count={savedVersionLabel(record?.current_version)}
           style={{ background: "#092B59" }}
         />
         <StatusDot filled={activeTask.status === "in_progress"} label={activeTask.status} />

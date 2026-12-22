@@ -5,6 +5,7 @@ import api from "@shared/api/client";
 import { useRecordImage } from "@shared/hooks/useRecordImage";
 import type { DocRecord } from "@shared/types";
 import OpenSeadragonViewer from "./ImageViewer/OpenSeadragonViewer";
+import { savedVersionLabel } from "@shared/recordVersion";
 
 interface Props {
   recordId: number | null;
@@ -71,7 +72,7 @@ export default function RecordViewerDrawer({ recordId, onClose, children }: Prop
             <Descriptions.Item label="Status">
               <Tag>{record?.status.replace(/_/g, " ")}</Tag>
             </Descriptions.Item>
-            <Descriptions.Item label="Version">{record?.current_version}</Descriptions.Item>
+            <Descriptions.Item label="Version">{record ? savedVersionLabel(record.current_version) : null}</Descriptions.Item>
             <Descriptions.Item label="Indexed By">{record?.indexed_by_name ?? "—"}</Descriptions.Item>
             <Descriptions.Item label="QA'd By">{record?.qa_by_name ?? "—"}</Descriptions.Item>
           </Descriptions>

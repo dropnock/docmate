@@ -12,10 +12,10 @@ import { formatApiError } from "@shared/api/errors";
 import PageHeader from "@shared/components/PageHeader";
 import PageSkeleton from "@shared/components/PageSkeleton";
 import HelpTip from "@shared/components/HelpTip";
-import RecordTimeline from "@shared/components/RecordTimeline";
+import RecordHistoryTabs from "@shared/components/RecordHistoryTabs";
 import { useAvailableStaff } from "@shared/hooks/useAvailableStaff";
 import type {
-  AuditEvent, Batch, DocRecord, RecordsDashboard, RecordVersion, Shift,
+  Batch, DocRecord, RecordsDashboard, Shift,
 } from "@shared/types";
 import RecordsManagementReviewTab from "./RecordsManagementReviewTab";
 
@@ -298,17 +298,7 @@ function BatchDetailDrawer({
     queryFn: () => api.get(`/batches/${batch.id}/records`).then((r) => r.data),
   });
 
-  const { data: events } = useQuery<AuditEvent[]>({
-    queryKey: ["record-history", recordId],
-    queryFn: () => api.get(`/records/${recordId}/history`).then((r) => r.data),
-    enabled: !!recordId,
-  });
 
-  const { data: versions } = useQuery<RecordVersion[]>({
-    queryKey: ["record-versions", recordId],
-    queryFn: () => api.get(`/records/${recordId}/versions`).then((r) => r.data),
-    enabled: !!recordId,
-  });
 
   const unlockMutation = useMutation({
     mutationFn: (id: number) => api.post(`/records/${id}/unlock`),
@@ -368,33 +358,7 @@ function BatchDetailDrawer({
 
       {recordId && (
         <Card size="small" style={{ marginTop: 16 }} title={`Record #${recordId}`}>
-          <Tabs
-            items={[
-              {
-                key: "timeline",
-                label: "Audit Timeline",
-                children: <RecordTimeline events={events ?? []} />,
-              },
-              {
-                key: "versions",
-                label: `Versions (${versions?.length ?? 0})`,
-                children: (
-                  <div>
-                    {versions?.map((v) => (
-                      <Card
-                        key={v.id}
-                        size="small"
-                        title={`Version ${v.version_number} - ${v.reason}`}
-                        style={{ marginBottom: 12 }}
-                      >
-                        <pre style={{ fontSize: 12 }}>{JSON.stringify(v.indexed_data, null, 2)}</pre>
-                      </Card>
-                    ))}
-                  </div>
-                ),
-              },
-            ]}
-          />
+          <RecordHistoryTabs recordId={recordId} />
         </Card>
       )}
     </Drawer>

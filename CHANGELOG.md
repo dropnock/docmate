@@ -7,6 +7,22 @@ See `RELEASING.md` for how to cut a release.
 
 ## [Unreleased]
 
+### Added
+- **Record history from the cabinet.** Each record on Cabinets → Records has a
+  **History** button that opens its audit timeline and saved versions. DE
+  supervisors can now open Cabinets too (read-only: no JSON ingest, image
+  upload or document-type edits, which stay admin-only).
+
+### Fixed
+- **Version numbers match Record History.** The Cabinets *Version* column, the
+  record viewer, the customer QC badge and banner, and the lot inspection's
+  "reworked since" note showed a record one version ahead (v2 for a record
+  whose history lists one version), because `current_version` is the number
+  the *next* save gets. They now show the latest saved version (— before the
+  first save). Indexing and rework screens are unchanged: they show the
+  version being written. `scripts/cabinet_volume_folio.sql` reports
+  `latest_version` the same way.
+
 ## [0.9.11] - 2026-12-21
 
 ### Fixed

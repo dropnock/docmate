@@ -69,7 +69,7 @@ SELECT rec.cabinet_id,
        p.grouping_no,
        p.volume,
        p.folio,
-       rec.current_version,
+       GREATEST(rec.current_version - 1, 0) AS latest_version,  -- as Record History numbers it; 0 = not saved yet
        rec.updated_at                                           AS last_changed
 FROM recs rec
 LEFT JOIN pairs p ON p.record_id = rec.id

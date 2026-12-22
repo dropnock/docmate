@@ -2,7 +2,7 @@ import {
   Alert, AutoComplete, Button, Card, Col, Empty, Form, Input, Modal, Progress, Row, Segmented, Select, Space, Spin,
   Table, Tabs, Tag, Tree, Typography, Upload, message,
 } from "antd";
-import { UploadCloud, Plus, Pencil, Eye, Image as ImageIcon } from "lucide-react";
+import { UploadCloud, Plus, Pencil, Eye, History, Image as ImageIcon } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnType } from "antd/es/table";
@@ -14,11 +14,16 @@ import {
 } from "@shared/schemaIdentifiers";
 import { evaluateIdFormula, lastTermStart, parseIdFormula } from "@shared/idFormula";
 import StatusDot from "@shared/components/StatusDot";
+import { RecordHistoryDrawer } from "@shared/components/RecordHistoryTabs";
 import HelpTip, { helpTooltip } from "@shared/components/HelpTip";
 import type { CabinetRecord, DocumentType } from "@shared/types";
+import { savedVersionLabel } from "@shared/recordVersion";
 
 interface Props {
   projectId: number;
+  /** Admins import data, upload images and edit document types; supervisors
+   * only look (records, their history, images). */
+  canManage?: boolean;
 }
 
 const RECORD_STATUS_LABEL: Record<string, string> = {
@@ -48,8 +53,9 @@ interface JsonIngestFile {
   error?: string;
 }
 
-export default function CabinetManager({ projectId }: Props) {
+export default function CabinetManager({ projectId, canManage = true }: Props) {
   const qc = useQueryClient();
+  const [historyRecord, setHistoryRecord] = useState<CabinetRecord | null>(null);
   const [ingestJsonOpen, setIngestJsonOpen] = useState(false);
   // JSON files picked for ingest, parsed as they are added so the modal can
   // show each file's record count (and any parse error) before importing.
@@ -334,7 +340,22 @@ export default function CabinetManager({ projectId }: Props) {
       dataIndex: "has_data",
       render: (v: boolean) => <StatusDot filled={v} label={v ? "Yes" : "No"} />,
     },
-    { title: "Version", dataIndex: "current_version", render: (v) => `v${v}` },
+    { title: "Version", dataIndex: "current_version", render: (v: number) => savedVersionLabel(v) },
+    {
+      title: "",
+      key: "history",
+      width: 100,
+      render: (_: unknown, r: CabinetRecord) => (
+        <Button
+          size="small"
+          icon={<History size={14} />}
+          onClick={() => setHistoryRecord(r)}
+          data-record-history={r.id}
+        >
+          History
+        </Button>
+      ),
+    },
   ];
 
   if (cabLoading) return <Spin />;
@@ -376,11 +397,13 @@ export default function CabinetManager({ projectId }: Props) {
                           style={{ width: 320 }}
                         />
                       </Col>
-                      <Col>
-                        <Button onClick={openIngestJson}>
-                          Ingest JSON
-                        </Button>
-                      </Col>
+                      {canManage && (
+                        <Col>
+                          <Button onClick={openIngestJson}>
+                            Ingest JSON
+                          </Button>
+                        </Col>
+                      )}
                     </Row>
                     <Table
                       rowKey="id"
@@ -402,6 +425,8 @@ export default function CabinetManager({ projectId }: Props) {
                 ),
                 children: (
                   <>
+                    {canManage && (
+                    <>
                     <Upload.Dragger
                       multiple
                       accept=".tif,.tiff,.jpg,.jpeg,.png,.pdf"
@@ -463,6 +488,9 @@ export default function CabinetManager({ projectId }: Props) {
                       </div>
                     )}
 
+                    </>
+                    )}
+
                     <Row gutter={8} style={{ marginBottom: 12 }} align="middle">
                       <Col>
                         <Input.Search
@@ -486,7 +514,7 @@ export default function CabinetManager({ projectId }: Props) {
                       </Col>
                     </Row>
                     {imageRecords.length === 0 ? (
-                      <Empty description="No images in this cabinet yet. Drag files above to upload." />
+                      <Empty description={canManage ? "No images in this cabinet yet. Drag files above to upload." : "No images in this cabinet yet."} />
                     ) : (
                       <Table
                         rowKey="id"
@@ -547,11 +575,13 @@ export default function CabinetManager({ projectId }: Props) {
                 label: `Document Types (${documentTypes.length})`,
                 children: (
                   <>
-                    <Row justify="end" style={{ marginBottom: 12 }}>
-                      <Button type="primary" icon={<Plus size={16} />} onClick={openCreateDt}>
-                        New Document Type
-                      </Button>
-                    </Row>
+                    {canManage && (
+                      <Row justify="end" style={{ marginBottom: 12 }}>
+                        <Button type="primary" icon={<Plus size={16} />} onClick={openCreateDt}>
+                          New Document Type
+                        </Button>
+                      </Row>
+                    )}
                     {dtLoading ? (
                       <Spin />
                     ) : documentTypes.length === 0 ? (
@@ -572,7 +602,7 @@ export default function CabinetManager({ projectId }: Props) {
                               return props ? Object.keys(props).length : "—";
                             },
                           },
-                          {
+                          ...(canManage ? [{
                             title: "Actions",
                             key: "actions",
                             render: (_: unknown, dt: DocumentType) => (
@@ -584,7 +614,7 @@ export default function CabinetManager({ projectId }: Props) {
                                 Edit
                               </Button>
                             ),
-                          },
+                          }] : []),
                         ]}
                       />
                     )}
@@ -595,6 +625,12 @@ export default function CabinetManager({ projectId }: Props) {
           />
         </Card>
       )}
+
+      <RecordHistoryDrawer
+        recordId={historyRecord?.id ?? null}
+        title={historyRecord ? `Record #${historyRecord.id} — ${historyRecord.source_identifier ?? historyRecord.original_filename ?? "history"}` : undefined}
+        onClose={() => setHistoryRecord(null)}
+      />
 
       {/* Document Type Modal */}
       <Modal
